@@ -1,0 +1,47 @@
+"""FastAPI application entrypoint for Nigrani AI."""
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes.health import router as health_router
+from app.core.errors import install_exception_handlers, new_request_id
+from app.core.settings import Settings, get_settings
+from app.core.supabase import SupabaseClientProvider
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create the application with explicit settings for reliable tests."""
+
+    resolved_settings = settings or get_settings()
+    app = FastAPI(
+        title="Nigrani AI API",
+        version="0.1.0",
+        docs_url="/docs" if resolved_settings.app_env != "production" else None,
+        redoc_url="/redoc" if resolved_settings.app_env != "production" else None,
+    )
+    app.state.settings = resolved_settings
+    app.state.supabase_provider = SupabaseClientProvider(resolved_settings)
+
+    if resolved_settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=resolved_settings.cors_origins,
+            allow_credentials=False,
+            allow_methods=["GET"],
+            allow_headers=["Accept", "Content-Type", "X-Report-Access-Token"],
+        )
+
+    @app.middleware("http")
+    async def request_id_middleware(request, call_next):
+        request_id = new_request_id()
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request_id
+        return response
+
+    install_exception_handlers(app)
+    app.include_router(health_router, prefix=resolved_settings.api_v1_prefix)
+    return app
+
+
+app = create_app()

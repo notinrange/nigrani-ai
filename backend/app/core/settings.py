@@ -1,0 +1,72 @@
+"""Typed application settings loaded from backend/.env or the environment."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AnyHttpUrl, Field, PositiveInt, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    """Settings used by the M0 backend.
+
+    Secrets are represented as ``SecretStr`` values and are never included in
+    response models or log messages.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        env_prefix="",
+        case_sensitive=False,
+        # CORS_ORIGINS is intentionally accepted as a simple comma-separated env value.
+        # The validator below converts it to the typed list after loading.
+        enable_decoding=False,
+        extra="ignore",
+    )
+
+    app_env: Literal["development", "test", "production"] = "development"
+    api_v1_prefix: str = "/api/v1"
+
+    supabase_url: AnyHttpUrl | None = None
+    supabase_secret_key: SecretStr | None = None
+    supabase_evidence_bucket: str = "incident-evidence"
+
+    # M0 deliberately supports mock configuration only. Real AI work is a later milestone.
+    ai_provider: Literal["mock"] = "mock"
+
+    max_upload_mb: PositiveInt = 8
+    max_image_pixels: PositiveInt = 20_000_000
+    cors_origins: list[str] = Field(default_factory=list)
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: object) -> object:
+        """Accept the comma-separated value used by the checked-in env example."""
+
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @model_validator(mode="after")
+    def validate_supabase_pair(self) -> "Settings":
+        """Reject a half-configured Supabase connection without requiring one for tests."""
+
+        has_url = self.supabase_url is not None
+        has_key = self.supabase_secret_key is not None and bool(
+            self.supabase_secret_key.get_secret_value()
+        )
+        if has_url != has_key:
+            raise ValueError("SUPABASE_URL and SUPABASE_SECRET_KEY must be configured together")
+        return self
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return one settings instance for the process."""
+
+    return Settings()

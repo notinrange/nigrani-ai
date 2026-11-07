@@ -1,0 +1,118 @@
+"""Safe, centralized API error handling."""
+
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+
+class ErrorDetails(BaseModel):
+    code: str
+    message: str
+    request_id: str
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorDetails
+
+
+class AppError(Exception):
+    """Expected application failure that can be safely returned to a client."""
+
+    def __init__(self, code: str, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+
+
+class SupabaseConfigurationError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="SUPABASE_NOT_CONFIGURED",
+            message="Supabase is not configured.",
+            status_code=503,
+        )
+
+
+class SupabaseConnectionError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="SUPABASE_UNAVAILABLE",
+            message="Supabase is temporarily unavailable.",
+            status_code=503,
+        )
+
+
+def request_id_for(request: Request) -> str:
+    return getattr(request.state, "request_id", "unknown")
+
+
+def error_response(
+    request: Request,
+    *,
+    code: str,
+    message: str,
+    status_code: int,
+) -> JSONResponse:
+    payload = ErrorResponse(
+        error=ErrorDetails(
+            code=code,
+            message=message,
+            request_id=request_id_for(request),
+        )
+    )
+    return JSONResponse(status_code=status_code, content=payload.model_dump(mode="json"))
+
+
+async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    return error_response(
+        request,
+        code=exc.code,
+        message=exc.message,
+        status_code=exc.status_code,
+    )
+
+
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Validation locations and input values may contain user data; keep the public envelope generic.
+    return error_response(
+        request,
+        code="VALIDATION_ERROR",
+        message="Request validation failed.",
+        status_code=422,
+    )
+
+
+async def http_error_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    message = exc.detail if isinstance(exc.detail, str) else "Request failed."
+    return error_response(
+        request,
+        code="HTTP_ERROR",
+        message=message,
+        status_code=exc.status_code,
+    )
+
+
+async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    # Do not log the exception object: third-party errors can contain URLs, headers or secrets.
+    return error_response(
+        request,
+        code="INTERNAL_ERROR",
+        message="An unexpected server error occurred.",
+        status_code=500,
+    )
+
+
+def install_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(AppError, app_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(StarletteHTTPException, http_error_handler)
+    app.add_exception_handler(Exception, unhandled_error_handler)
+
+
+def new_request_id() -> str:
+    return uuid4().hex
