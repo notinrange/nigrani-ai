@@ -1,0 +1,104 @@
+# Data Model — Supabase PostgreSQL
+
+## 1. Conventions
+
+- UUID primary keys; UTC `timestamptz` timestamps.
+- Use SQL migration files under `supabase/migrations/` and execute them via Supabase SQL Editor for MVP.
+- RLS enabled on all application tables. Keep policies closed to `anon` and `authenticated` for MVP because all access goes through FastAPI using a backend-only Supabase secret key. The key bypasses RLS, so backend authorization is mandatory.
+- Never expose private evidence bucket or contact data in a public list endpoint.
+- Database contains metadata and opaque storage keys, not image bytes.
+
+## 2. Tables
+
+### `reports`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | server-generated |
+| `reference` | text unique | human-friendly `NG-YYYY-xxxxxx` |
+| `access_token_hash` | text | hash of one-time returned report access token; never store raw token |
+| `status` | text | `RECEIVED`, `ANALYSIS_PENDING`, `ANALYSIS_READY`, `NEEDS_REVIEW`, `DRAFT_READY`, `CLOSED` |
+| `category` | text nullable | resident-confirmed category |
+| `user_description` | text | original resident observation |
+| `resident_description` | text nullable | edited factual text |
+| `locality` | text | required broad locality |
+| `landmark` | text nullable | optional |
+| `latitude` / `longitude` | numeric nullable | only if user explicitly shares; precise coordinates remain private |
+| `image_storage_key` | text | opaque object key in private bucket |
+| `image_mime_type` | text | validated from bytes |
+| `image_size_bytes` | bigint | validated size |
+| `contact_name` / `contact_email` / `contact_phone` | text nullable | PII, not returned in list responses |
+| `include_contact_in_complaint` | boolean | defaults false |
+| `consent_ai_processing_at` | timestamptz | required for AI processing |
+| `consent_private_handoff_at` | timestamptz nullable | set when user approves private handoff |
+| `consent_public_sharing_at` | timestamptz nullable | separate explicit opt-in; null/unchecked by default |
+| `created_at` / `updated_at` | timestamptz | server time |
+
+### `incident_analyses`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `report_id` | uuid FK | unique or latest analysis per report for MVP |
+| `provider` | text | `mock` or `adk_gemini` |
+| `model_name` | text nullable | model id |
+| `incident_type` | text | constrained enum-like value |
+| `observations` | jsonb | visible observations only |
+| `uncertainties` | jsonb | limitations/missing data |
+| `confidence_band` | text | `LOW`, `MEDIUM`, `HIGH`, `UNKNOWN`; no fabricated percentage |
+| `suggested_route` | text | suggestion only; backend route rules remain authoritative |
+| `raw_provider_output_redacted` | jsonb nullable | only if useful; never persist raw PII/prompt |
+| `created_at` | timestamptz | |
+
+### `report_submissions`
+
+Tracks each handoff/channel independently.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `report_id` | uuid FK | |
+| `channel` | text | `CPCB_EMAIL`, `MCD_GUIDED`, `CM_JANSUNWAI_GUIDED`, `CPCB_SOCIAL_X`, `CPCB_SOCIAL_FACEBOOK` |
+| `status` | text | `DRAFT_READY`, `USER_APPROVED`, `COMPOSE_OPENED`, `PORTAL_OPENED`, `COPIED`, `USER_CONFIRMED_SENT`, `USER_CONFIRMED_SUBMITTED`, `SOCIAL_READY`, `MANUALLY_PUBLISHED`, `ACKNOWLEDGED`, `RESOLVED`, `CANCELLED` |
+| `recipient_or_url` | text nullable | only verified/configured destination; don't accept from model |
+| `subject` | text nullable | private email subject |
+| `body` | text | draft text |
+| `post_url` | text nullable | verified public post URL only after manual publication |
+| `acknowledgement_reference` | text nullable | user/authority supplied, never invented |
+| `approved_at` / `completed_at` | timestamptz nullable | |
+| `created_at` / `updated_at` | timestamptz | |
+
+### `report_events`
+
+Append-only timeline. Fields: `id`, `report_id`, `event_type`, `channel` nullable, `message_safe` (no PII), `metadata_safe` JSONB, `created_at`.
+
+## 3. Storage
+
+Create a **private** Supabase Storage bucket:
+
+- ID: `incident-evidence`
+- MIME allowlist: JPEG, PNG, WebP
+- Application upload limit: 8 MB (Supabase Free maximum global file limit is higher, but app enforces 8 MB).
+- Opaque object key: `{report_uuid}/{random_uuid}.{ext}`
+- No public object URLs.
+- Use short-lived signed URL only if a browser preview needs one; preferably stream image through an authorised backend endpoint.
+
+## 4. Indexes
+
+- `reports(reference)` unique.
+- `reports(created_at desc)`.
+- `reports(status, created_at desc)`.
+- `incident_analyses(report_id)`.
+- `report_submissions(report_id, created_at desc)`.
+- `report_events(report_id, created_at asc)`.
+
+## 5. SQL migration requirements
+
+Codex must generate `supabase/migrations/0001_init.sql` with:
+- Tables, constraints, enums/check constraints and indexes.
+- `updated_at` trigger if used.
+- RLS enabled on all app tables.
+- No permissive public policies.
+- Private Storage bucket setup or clear dashboard instructions.
+
+The owner runs this SQL in Supabase SQL Editor. Codex must not claim the migration ran unless the owner confirms success or a real database connection verifies it.
