@@ -26,9 +26,25 @@ export class ApiError extends Error {
 
 const SESSION_STORAGE_KEY = 'nigrani_active_report';
 
-// Normalize VITE_API_BASE_URL to always target /api/v1
-const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
-export const API_BASE_URL = rawBaseUrl.endsWith('/api/v1') ? rawBaseUrl : `${rawBaseUrl}/api/v1`;
+/**
+ * Resolved API Base URL from VITE_API_BASE_URL.
+ * Strips any trailing /api/v1 so it represents the base host or empty prefix.
+ * Defaults to '' for same-origin relative requests (Vite dev proxy /api -> http://127.0.0.1:8000).
+ */
+const rawBase = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+export const API_BASE_URL = rawBase.endsWith('/api/v1')
+  ? rawBase.slice(0, -'/api/v1'.length)
+  : rawBase;
+
+/**
+ * Builds endpoint URL matching contract:
+ * {API_BASE_URL}/api/v1/{subpath}
+ */
+export function buildApiUrl(subpath: string): string {
+  const cleanSub = subpath.startsWith('/') ? subpath : `/${subpath}`;
+  const pathWithV1 = cleanSub.startsWith('/api/v1') ? cleanSub : `/api/v1${cleanSub}`;
+  return `${API_BASE_URL}${pathWithV1}`;
+}
 
 /**
  * Retrieve active report session from sessionStorage
@@ -126,8 +142,9 @@ export async function submitReport(
   formData.append('consent_ai_processing', 'true');
 
   let response: Response;
+  const endpoint = buildApiUrl('/reports');
   try {
-    response = await fetch(`${API_BASE_URL}/reports`, {
+    response = await fetch(endpoint, {
       method: 'POST',
       body: formData,
     });
@@ -203,7 +220,7 @@ export async function fetchReportByReference(
   reference: string,
   accessToken: string
 ): Promise<ReportDetailResponse> {
-  const cleanRef = reference.trim().toUpperCase();
+  const cleanRef = reference.replace(/\s+/g, '').toUpperCase();
   const cleanToken = accessToken.trim();
 
   if (!cleanRef) {
@@ -232,8 +249,9 @@ export async function fetchReportByReference(
   }
 
   let response: Response;
+  const endpoint = buildApiUrl(`/reports/lookup/${encodeURIComponent(cleanRef)}`);
   try {
-    response = await fetch(`${API_BASE_URL}/reports/lookup/${encodeURIComponent(cleanRef)}`, {
+    response = await fetch(endpoint, {
       method: 'GET',
       headers: {
         Accept: 'application/json',

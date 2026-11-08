@@ -362,4 +362,117 @@ describe('DashboardShell Component', () => {
       screen.getByText(/Unable to connect to Nigrani AI backend service/i)
     ).toBeInTheDocument();
   });
+
+  it('displays loading state while lookup is pending', async () => {
+    let resolveFetch: (val: unknown) => void = () => {};
+    const pendingPromise = new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+
+    vi.spyOn(global, 'fetch').mockImplementationOnce(
+      () => pendingPromise as Promise<Response>
+    );
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    const refInput = screen.getByLabelText(/Report Reference/i);
+    const tokenInput = screen.getByLabelText(/Access Token/i);
+    fireEvent.change(refInput, { target: { value: 'NG-2026-LOAD01' } });
+    fireEvent.change(tokenInput, { target: { value: 'tok_loading_state' } });
+
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    // Assert loading state
+    expect(screen.getByRole('button', { name: /Looking Up Report\.\.\./i })).toBeInTheDocument();
+    expect(refInput).toBeDisabled();
+    expect(tokenInput).toBeDisabled();
+
+    // Resolve the promise to finish
+    resolveFetch({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        report_id: 'rep_load_01',
+        reference: 'NG-2026-LOAD01',
+        description: 'Resolved report after loading.',
+        locality: 'Delhi',
+        submitted_at: '2026-11-08T08:00:00Z',
+        status: 'RECEIVED',
+        evidence: {
+          mime_type: 'image/jpeg',
+          size_bytes: 1024,
+          signed_url: 'https://storage.supabase.co/img.jpg',
+          signed_url_expires_at: '2099-01-01T00:00:00Z',
+        },
+        events: [],
+      }),
+    });
+
+    expect(await screen.findByText(/Live report record NG-2026-LOAD01 retrieved/i)).toBeInTheDocument();
+  });
+
+  it('retrieves access token from browser session state when input is left blank', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        report_id: 'rep_session_01',
+        reference: 'NG-2026-SESS01',
+        description: 'Report from session token.',
+        locality: 'Bawana',
+        submitted_at: '2026-11-08T08:00:00Z',
+        status: 'RECEIVED',
+        evidence: {
+          mime_type: 'image/jpeg',
+          size_bytes: 2048,
+          signed_url: 'https://storage.supabase.co/sess.jpg',
+          signed_url_expires_at: '2099-01-01T00:00:00Z',
+        },
+        events: [],
+      }),
+    } as Response);
+
+    const sessionWithToken: StoredReportSession = {
+      report_id: 'rep_session_01',
+      reference: 'NG-2026-SESS01',
+      access_token: 'tok_from_session_storage',
+      status: 'RECEIVED',
+      created_at: '2026-11-08T08:00:00Z',
+      locality: 'Bawana',
+      description: 'Report from session token.',
+      has_coordinates: false,
+      include_contact_in_complaint: false,
+    };
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={sessionWithToken}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    // Click look up report directly without manually typing token
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const [, calledInit] = fetchSpy.mock.calls[0];
+    expect(calledInit?.headers).toEqual({
+      Accept: 'application/json',
+      'X-Report-Access-Token': 'tok_from_session_storage',
+    });
+
+    expect(await screen.findByText(/Live report record NG-2026-SESS01 retrieved/i)).toBeInTheDocument();
+  });
 });

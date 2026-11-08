@@ -267,3 +267,47 @@ git diff --check
 ### Remaining blockers
 
 - Live Supabase reference lookup was not executed in automated tests; mocked repository and storage adapters were used.
+
+## 10. Frontend Report Lookup Integration & Debugging Addendum — 2026-11-08
+
+### Scope
+
+Audited and debugged the frontend "My Report" page integration with `GET /api/v1/reports/lookup/{reference}` and header `X-Report-Access-Token`.
+
+### Root causes identified & resolved
+
+1. **Token Retrieval from Browser Session State**:
+   - *Cause*: If a user had an active report session stored in `sessionStorage` but did not manually re-type the token into the password field, `handleLookup` rejected the action with "Access Token Required".
+   - *Fix*: Updated `handleLookup` and `DashboardShell` to automatically retrieve the token from the active session state (`session?.access_token`), while preserving manual entry overrides. Added a synchronization effect on mount.
+2. **API Base URL & Endpoint Path Construction**:
+   - *Cause*: Variable `VITE_API_BASE_URL` formatting (host-only vs host with `/api/v1` vs undefined) could cause path construction to duplicate or omit `/api/v1`.
+   - *Fix*: Implemented `buildApiUrl` in `frontend/src/services/api.ts` that safely normalizes the host and guarantees the exact contract URL `{API_BASE_URL}/api/v1/reports/lookup/{reference}` in all environments.
+3. **Reference Sanitization & Encoding**:
+   - *Cause*: Copy-pasted references with whitespace or lowercase characters failed regex validation.
+   - *Fix*: Sanitized with `replace(/\s+/g, '').toUpperCase()` before `encodeURIComponent()`.
+4. **Loading & Error State Handling**:
+   - Added disabled input states and loading indicator ("Looking Up Report...") during dispatch.
+   - Handled 401 (`REPORT_ACCESS_TOKEN_REQUIRED`), 404 (`REPORT_ACCESS_DENIED`), network errors, and expired private image URLs with "Refresh Image Link" action.
+
+### Tests executed
+
+```bash
+cd frontend
+npm run typecheck
+npm test -- --run
+npm run build
+```
+
+### Results
+
+- TypeScript check (`tsc -b`): PASS (0 errors).
+- Vitest: PASS — 3 test files, 18 tests passed (100% pass rate).
+- Production build (`vite build`): PASS — 1,593 modules transformed, bundle generated in `frontend/dist/`.
+- Verified test cases:
+  1. Correct reference + token lookup rendering real backend data, photograph and server events.
+  2. Wrong token (404 `REPORT_ACCESS_DENIED`) error state.
+  3. Invalid reference format (`NG-YYYY-XXXXXX`) client validation without network request.
+  4. Network failure handling.
+  5. Loading state during in-flight lookup (disabled inputs + spinner).
+  6. Automatic access token retrieval from active browser session state.
+  7. Expired signed image URL detection and refresh flow.

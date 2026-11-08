@@ -453,6 +453,40 @@ TASK.md updated: yes
 Next exact task: M2.1 — Verify current ADK Python APIs against official docs and installed version.
 ```
 
+```text
+Date/time: 2026-11-08T14:05:00+05:30
+Agent/tool: Antigravity
+Task ID: M5.1 / M1.8 Frontend Report Lookup Debugging & Hardening
+Files changed:
+  - frontend/src/services/api.ts
+  - frontend/src/components/dashboard/DashboardShell.tsx
+  - frontend/src/tests/DashboardShell.test.tsx
+  - TEST_REPORT.md
+  - TASK.md
+Implementation summary:
+  - Root Cause Analysis & Fixes:
+    1. Token Retrieval: Fixed token retrieval so `handleLookup` seamlessly falls back to `sessionStorage` (`session?.access_token`) when not manually typed into the input field. Added mount/change sync effect.
+    2. Endpoint Path Construction: Implemented `buildApiUrl` ensuring `{API_BASE_URL}/api/v1/reports/lookup/{reference}` is cleanly constructed regardless of whether `VITE_API_BASE_URL` contains `/api/v1`, is root-only, or is undefined.
+    3. Reference Sanitization & Encoding: Stripped all whitespace from reference inputs before regex validation and path parameter encoding.
+    4. Verified `X-Report-Access-Token` request header transmission and CORS proxying.
+    5. Enhanced loading state (disabled inputs + loading spinner).
+Commands run:
+  - `cd frontend && npm run typecheck`
+  - `cd frontend && npm test -- --run`
+  - `cd frontend && npm run build`
+Tests/build results:
+  - TypeScript check: 0 errors.
+  - Vitest: 3 test files, 18 tests passed (100% pass rate).
+  - Production build: `vite build` completed cleanly in 47.33s.
+Verified behavior:
+  - Correct reference + token lookup returns and renders real backend data.
+  - Automatic retrieval of access token from browser session state verified.
+  - Loading state during lookup verified with disabled inputs and button spinner.
+  - Wrong token (404), invalid reference format, network failure, and expired private image URL states verified.
+TASK.md updated: yes
+Next exact task: M2.1 — Verify current ADK Python APIs against official docs and installed version.
+```
+
 ## 7. Changelog
 
 - 2026-11-08 v1: initial doc pack.

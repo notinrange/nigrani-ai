@@ -53,6 +53,19 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     message: string;
   } | null>(null);
 
+  // Keep lookup fields synced with active session if user has an active report
+  React.useEffect(() => {
+    const session = activeSession || getActiveReportSession();
+    if (session) {
+      if (session.reference && !lookupRef) {
+        setLookupRef(session.reference);
+      }
+      if (session.access_token && !lookupToken) {
+        setLookupToken(session.access_token);
+      }
+    }
+  }, [activeSession]);
+
   const handleLookup = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (isLookingUp) return;
@@ -61,8 +74,21 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setLookupSuccess(null);
     setImageLoadError(false);
 
-    const ref = lookupRef.trim().toUpperCase();
-    const token = lookupToken.trim();
+    // Retrieve active browser session state as fallback
+    const session = activeSession || getActiveReportSession();
+
+    // Use input values, falling back to session state
+    const rawRef = lookupRef.trim() || session?.reference || '';
+    const ref = rawRef.replace(/\s+/g, '').toUpperCase();
+
+    // Retrieve token from input or active browser session state
+    const rawToken = lookupToken.trim();
+    const token =
+      rawToken ||
+      (session?.access_token && (!lookupRef.trim() || ref === session?.reference)
+        ? session.access_token
+        : '') ||
+      '';
 
     if (!ref) {
       setLookupError({
@@ -90,6 +116,12 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         message: 'Please enter your one-time Access Token provided upon submission.',
       });
       return;
+    }
+
+    // Keep inputs visibly in sync
+    setLookupRef(ref);
+    if (!lookupToken && token) {
+      setLookupToken(token);
     }
 
     setIsLookingUp(true);
