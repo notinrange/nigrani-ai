@@ -13,7 +13,7 @@ from app.core.settings import Settings
 from app.core.throttle import ReportAccessThrottle
 from app.core.tokens import generate_report_access_token, hash_report_access_token
 from app.main import create_app
-from app.services.report_access import get_report_for_access
+from app.services.report_access import get_report_for_access, get_report_for_reference_access
 from app.storage.evidence import SupabaseEvidenceStorage
 
 
@@ -30,6 +30,11 @@ class FakeRepository:
     def get_by_id(self, report_id: str) -> dict[str, object] | None:
         self.requested_id = report_id
         if self.row is None or report_id != str(self.row["id"]):
+            return None
+        return self.row
+
+    def get_by_reference(self, reference: str) -> dict[str, object] | None:
+        if self.row is None or reference != str(self.row["reference"]):
             return None
         return self.row
 
@@ -104,6 +109,96 @@ def test_correct_report_id_and_token_returns_safe_report_and_timeline() -> None:
     assert "access_token_hash" not in payload
     assert "image_storage_key" not in payload
     assert "contact_email" not in payload
+
+
+def test_valid_reference_and_token_returns_same_safe_report() -> None:
+    token = generate_report_access_token()
+    repository = FakeRepository(make_row(token))
+    storage = FakeStorage()
+
+    response = get_report_for_reference_access(
+        reference="NG-2026-ABC234",
+        access_token=token,
+        repository=repository,
+        storage=storage,
+        token_ttl_days=30,
+        signed_url_ttl_seconds=300,
+        now=NOW,
+    )
+
+    assert response.reference == "NG-2026-ABC234"
+    assert response.report_id == UUID(REPORT_ID)
+    assert storage.paths == [f"{REPORT_ID}/opaque-object.png"]
+
+
+def test_invalid_reference_is_denied_without_private_image_access() -> None:
+    token = generate_report_access_token()
+    storage = FakeStorage()
+
+    with pytest.raises(ReportAccessDeniedError) as error:
+        get_report_for_reference_access(
+            reference="not-a-report-reference",
+            access_token=token,
+            repository=FakeRepository(make_row(token)),
+            storage=storage,
+            token_ttl_days=30,
+            signed_url_ttl_seconds=300,
+            now=NOW,
+        )
+
+    assert error.value.code == "REPORT_ACCESS_DENIED"
+    assert storage.paths == []
+
+
+def test_incorrect_reference_token_is_denied() -> None:
+    owner_token = generate_report_access_token()
+    with pytest.raises(ReportAccessDeniedError):
+        get_report_for_reference_access(
+            reference="NG-2026-ABC234",
+            access_token=generate_report_access_token(),
+            repository=FakeRepository(make_row(owner_token)),
+            storage=FakeStorage(),
+            token_ttl_days=30,
+            signed_url_ttl_seconds=300,
+            now=NOW,
+        )
+
+
+def test_expired_reference_token_is_denied() -> None:
+    token = generate_report_access_token()
+    storage = FakeStorage()
+
+    with pytest.raises(ReportAccessDeniedError):
+        get_report_for_reference_access(
+            reference="NG-2026-ABC234",
+            access_token=token,
+            repository=FakeRepository(
+                make_row(token, created_at=NOW - timedelta(days=31))
+            ),
+            storage=storage,
+            token_ttl_days=30,
+            signed_url_ttl_seconds=300,
+            now=NOW,
+        )
+
+    assert storage.paths == []
+
+
+def test_reference_cannot_be_used_to_access_another_report() -> None:
+    report_token = generate_report_access_token()
+    other_resident_token = generate_report_access_token()
+    with pytest.raises(ReportAccessDeniedError) as error:
+        get_report_for_reference_access(
+            reference="NG-2026-ABC234",
+            access_token=other_resident_token,
+            repository=FakeRepository(make_row(report_token)),
+            storage=FakeStorage(),
+            token_ttl_days=30,
+            signed_url_ttl_seconds=300,
+            now=NOW,
+        )
+
+    assert error.value.status_code == 404
 
 
 def test_storage_adapter_creates_signed_url_without_public_url_lookup() -> None:
@@ -279,3 +374,13 @@ def test_token_is_header_only_in_openapi() -> None:
         parameter for parameter in parameters if parameter["name"] == "X-Report-Access-Token"
     )["in"] == "header"
     assert all(parameter["in"] != "query" for parameter in parameters)
+
+
+def test_reference_lookup_route_is_exposed_with_existing_access_header() -> None:
+    openapi = create_app(Settings(_env_file=None, app_env="test")).openapi()
+    operation = openapi["paths"]["/api/v1/reports/lookup/{reference}"]["get"]
+
+    assert any(
+        parameter["name"] == "X-Report-Access-Token" and parameter["in"] == "header"
+        for parameter in operation["parameters"]
+    )

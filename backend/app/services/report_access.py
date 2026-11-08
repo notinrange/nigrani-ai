@@ -1,5 +1,6 @@
 """Authorization and safe response assembly for report retrieval."""
 
+import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -12,6 +13,9 @@ from app.schemas.report import (
     ReportEventResponse,
 )
 from app.storage.evidence import SupabaseEvidenceStorage
+
+
+REPORT_REFERENCE_PATTERN = re.compile(r"^NG-\d{4}-[A-Z0-9]{6}$")
 
 
 def _parse_timestamp(value: object) -> datetime:
@@ -45,8 +49,62 @@ def get_report_for_access(
         raise ReportAccessDeniedError() from exc
 
     row = repository.get_by_id(str(report_uuid))
+    return _authorize_and_build_report(
+        row=row,
+        access_token=access_token,
+        repository=repository,
+        storage=storage,
+        token_ttl_days=token_ttl_days,
+        signed_url_ttl_seconds=signed_url_ttl_seconds,
+        now=now,
+    )
+
+
+def get_report_for_reference_access(
+    *,
+    reference: str,
+    access_token: str,
+    repository: SupabaseReportRepository,
+    storage: SupabaseEvidenceStorage,
+    token_ttl_days: int,
+    signed_url_ttl_seconds: int,
+    now: datetime | None = None,
+) -> ReportDetailResponse:
+    """Resolve a validated reference and reuse the UUID authorization path."""
+
+    normalized_reference = reference.strip().upper()
+    if not REPORT_REFERENCE_PATTERN.fullmatch(normalized_reference):
+        raise ReportAccessDeniedError()
+
+    row = repository.get_by_reference(normalized_reference)
+    return _authorize_and_build_report(
+        row=row,
+        access_token=access_token,
+        repository=repository,
+        storage=storage,
+        token_ttl_days=token_ttl_days,
+        signed_url_ttl_seconds=signed_url_ttl_seconds,
+        now=now,
+    )
+
+
+def _authorize_and_build_report(
+    *,
+    row: dict[str, object] | None,
+    access_token: str,
+    repository: SupabaseReportRepository,
+    storage: SupabaseEvidenceStorage,
+    token_ttl_days: int,
+    signed_url_ttl_seconds: int,
+    now: datetime | None,
+) -> ReportDetailResponse:
     if row is None:
         raise ReportAccessDeniedError()
+
+    try:
+        report_uuid = UUID(str(row["id"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ReportAccessDeniedError() from exc
 
     stored_hash = row.get("access_token_hash")
     if not isinstance(stored_hash, str) or not verify_report_access_token(access_token, stored_hash):

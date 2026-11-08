@@ -1,7 +1,7 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DashboardShell } from '../components/dashboard/DashboardShell';
-import { StoredReportSession } from '../types/report';
+import { StoredReportSession, ReportDetailResponse } from '../types/report';
 
 describe('DashboardShell Component', () => {
   const mockReportSession: StoredReportSession = {
@@ -9,7 +9,7 @@ describe('DashboardShell Component', () => {
     reference: 'NG-2026-TEST99',
     access_token: 'tok_test',
     status: 'RECEIVED',
-    created_at: new Date().toISOString(),
+    created_at: '2026-11-08T10:00:00Z',
     locality: 'Bhalswa Dairy, Delhi',
     landmark: 'Near Water Tank',
     description: 'Heavy smoke plume observed rising from open waste burning.',
@@ -18,6 +18,11 @@ describe('DashboardShell Component', () => {
     longitude: 77.15,
     include_contact_in_complaint: false,
   };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+  });
 
   it('renders active report session with truthful timeline', () => {
     const mockToReport = vi.fn();
@@ -62,5 +67,299 @@ describe('DashboardShell Component', () => {
     const newBtn = screen.getByRole('button', { name: /File New Incident Report/i });
     fireEvent.click(newBtn);
     expect(mockToReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks up report via GET /api/v1/reports/lookup/{ref} and renders backend data, photo, and event timeline', async () => {
+    const mockDetailResponse: ReportDetailResponse = {
+      report_id: 'rep_live_uuid_001',
+      reference: 'NG-2026-LIVE01',
+      description: 'Massive open dump fire producing dense black fumes near landfill.',
+      locality: 'Bhalswa Landfill North Ward',
+      landmark: 'Near MCD Secondary Gate',
+      latitude: 28.7456,
+      longitude: 77.1523,
+      submitted_at: '2026-11-08T08:30:00Z',
+      status: 'RECEIVED',
+      evidence: {
+        mime_type: 'image/jpeg',
+        size_bytes: 524288,
+        signed_url: 'https://storage.supabase.co/private/evidence/photo_demo.jpg?token=safe_signed',
+        signed_url_expires_at: '2026-11-08T09:30:00Z',
+      },
+      events: [
+        {
+          id: 'ev_001',
+          event_type: 'REPORT_CREATED',
+          channel: null,
+          message: 'Report received and metadata persisted.',
+          created_at: '2026-11-08T08:30:00Z',
+        },
+      ],
+    };
+
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => mockDetailResponse,
+    } as Response);
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    // Fill in reference and token
+    const refInput = screen.getByLabelText(/Report Reference/i);
+    const tokenInput = screen.getByLabelText(/Access Token/i);
+    fireEvent.change(refInput, { target: { value: 'NG-2026-LIVE01' } });
+    fireEvent.change(tokenInput, { target: { value: 'tok_live_secret_42' } });
+
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    // Check fetch was called with X-Report-Access-Token header to /reports/lookup/NG-2026-LIVE01
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+    expect(calledUrl).toContain('/reports/lookup/NG-2026-LIVE01');
+    expect(calledInit?.method).toBe('GET');
+    expect(calledInit?.headers).toEqual({
+      Accept: 'application/json',
+      'X-Report-Access-Token': 'tok_live_secret_42',
+    });
+
+    // Check retrieved report renders actual backend data
+    expect(await screen.findByText('NG-2026-LIVE01')).toBeInTheDocument();
+    expect(screen.getByText(/Live Backend Data/i)).toBeInTheDocument();
+    expect(screen.getByText(/Bhalswa Landfill North Ward/i)).toBeInTheDocument();
+    expect(screen.getByText(/Near MCD Secondary Gate/i)).toBeInTheDocument();
+    expect(screen.getByText(/GPS: 28.7456, 77.1523/i)).toBeInTheDocument();
+    expect(screen.getByText(/Massive open dump fire/i)).toBeInTheDocument();
+
+    // Check evidence photograph with signed URL is displayed
+    const photoImg = screen.getByAltText(/Incident evidence photo/i) as HTMLImageElement;
+    expect(photoImg).toBeInTheDocument();
+    expect(photoImg.src).toBe(
+      'https://storage.supabase.co/private/evidence/photo_demo.jpg?token=safe_signed'
+    );
+    expect(screen.getByText(/IMAGE\/JPEG · 512.0 KB/i)).toBeInTheDocument();
+
+    // Check recorded backend server events
+    expect(screen.getByText(/Recorded Server Events/i)).toBeInTheDocument();
+    expect(screen.getByText('REPORT_CREATED')).toBeInTheDocument();
+    expect(screen.getByText(/Report received and metadata persisted/i)).toBeInTheDocument();
+  });
+
+  it('displays unauthorized error state when backend returns 401', async () => {
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({
+        error: {
+          code: 'REPORT_ACCESS_TOKEN_REQUIRED',
+          message: 'A report access token is required.',
+        },
+      }),
+    } as Response);
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    const refInput = screen.getByLabelText(/Report Reference/i);
+    const tokenInput = screen.getByLabelText(/Access Token/i);
+    fireEvent.change(refInput, { target: { value: 'NG-2026-UNAUTH' } });
+    fireEvent.change(tokenInput, { target: { value: 'tok_bad' } });
+
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    expect(
+      await screen.findByText(/Unauthorized: Access Token Required/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Access token is required to view this report/i)
+    ).toBeInTheDocument();
+  });
+
+  it('displays expired-token / access denied state when backend returns 404', async () => {
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      json: async () => ({
+        error: {
+          code: 'REPORT_ACCESS_DENIED',
+          message: 'Report access could not be authorized.',
+        },
+      }),
+    } as Response);
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    const refInput = screen.getByLabelText(/Report Reference/i);
+    const tokenInput = screen.getByLabelText(/Access Token/i);
+    fireEvent.change(refInput, { target: { value: 'NG-2026-EXPIR1' } });
+    fireEvent.change(tokenInput, { target: { value: 'tok_expired_old' } });
+
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    expect(
+      await screen.findByText(/Access Denied \/ Incorrect or Expired Token/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Report access denied: The access token is incorrect, expired/i)
+    ).toBeInTheDocument();
+  });
+
+  it('displays invalid reference error without making network request', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch');
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    const refInput = screen.getByLabelText(/Report Reference/i);
+    const tokenInput = screen.getByLabelText(/Access Token/i);
+    fireEvent.change(refInput, { target: { value: 'MALFORMED-REF' } });
+    fireEvent.change(tokenInput, { target: { value: 'tok_test_valid' } });
+
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    expect(
+      await screen.findByText(/Invalid Report Reference/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Report reference must follow the format NG-YYYY-XXXXXX/i)
+    ).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('displays expired signed image URL state and enables refresh', async () => {
+    const expiredDetailResponse: ReportDetailResponse = {
+      report_id: 'rep_expired_url_002',
+      reference: 'NG-2026-EXPPIC',
+      description: 'Open waste burning along canal boundary.',
+      locality: 'Narela Industrial Area',
+      landmark: 'Behind Sector A5',
+      latitude: null,
+      longitude: null,
+      submitted_at: '2026-11-08T07:00:00Z',
+      status: 'RECEIVED',
+      evidence: {
+        mime_type: 'image/png',
+        size_bytes: 123456,
+        signed_url: 'https://storage.supabase.co/private/evidence/expired.png',
+        signed_url_expires_at: '2020-01-01T00:00:00Z', // In the past
+      },
+      events: [],
+    };
+
+    const refreshedDetailResponse: ReportDetailResponse = {
+      ...expiredDetailResponse,
+      evidence: {
+        ...expiredDetailResponse.evidence,
+        signed_url: 'https://storage.supabase.co/private/evidence/fresh.png',
+        signed_url_expires_at: '2099-01-01T00:00:00Z', // Far in future
+      },
+    };
+
+    const fetchSpy = vi
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => expiredDetailResponse,
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => refreshedDetailResponse,
+      } as Response);
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    const refInput = screen.getByLabelText(/Report Reference/i);
+    const tokenInput = screen.getByLabelText(/Access Token/i);
+    fireEvent.change(refInput, { target: { value: 'NG-2026-EXPPIC' } });
+    fireEvent.change(tokenInput, { target: { value: 'tok_pic_refresh' } });
+
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    // Verify expired state UI is displayed
+    expect(await screen.findByText(/URL Expired/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/The signed photograph link has expired/i)
+    ).toBeInTheDocument();
+
+    const refreshBtn = screen.getByRole('button', { name: /Refresh Image Link/i });
+    expect(refreshBtn).toBeInTheDocument();
+
+    // Click refresh image
+    fireEvent.click(refreshBtn);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    // After refresh with fresh url, image is displayed
+    expect(await screen.findByAltText(/Incident evidence photo/i)).toBeInTheDocument();
+    expect(screen.queryByText(/The signed photograph link has expired/i)).not.toBeInTheDocument();
+  });
+
+  it('displays network-error state when fetch rejects', async () => {
+    vi.spyOn(global, 'fetch').mockRejectedValueOnce(
+      new TypeError('Failed to fetch')
+    );
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    const refInput = screen.getByLabelText(/Report Reference/i);
+    const tokenInput = screen.getByLabelText(/Access Token/i);
+    fireEvent.change(refInput, { target: { value: 'NG-2026-NETERR' } });
+    fireEvent.change(tokenInput, { target: { value: 'tok_net_test' } });
+
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    expect(
+      await screen.findByText(/Network Connection Failure/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Unable to connect to Nigrani AI backend service/i)
+    ).toBeInTheDocument();
   });
 });

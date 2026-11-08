@@ -5,10 +5,30 @@
  * All operations go through the FastAPI backend at /api/v1.
  */
 
-import { CreateReportFormData, CreateReportResponse, StoredReportSession } from '../types/report';
+import {
+  CreateReportFormData,
+  CreateReportResponse,
+  StoredReportSession,
+  ReportDetailResponse,
+} from '../types/report';
+
+export class ApiError extends Error {
+  code?: string;
+  statusCode: number;
+
+  constructor(message: string, statusCode: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
 
 const SESSION_STORAGE_KEY = 'nigrani_active_report';
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+
+// Normalize VITE_API_BASE_URL to always target /api/v1
+const rawBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
+export const API_BASE_URL = rawBaseUrl.endsWith('/api/v1') ? rawBaseUrl : `${rawBaseUrl}/api/v1`;
 
 /**
  * Retrieve active report session from sessionStorage
@@ -171,5 +191,107 @@ export async function submitReport(
   };
   saveActiveReportSession(session);
 
+  return result;
+}
+
+/**
+ * Retrieve a private report by reference with its report access token
+ * GET /api/v1/reports/lookup/{reference}
+ * Header: X-Report-Access-Token
+ */
+export async function fetchReportByReference(
+  reference: string,
+  accessToken: string
+): Promise<ReportDetailResponse> {
+  const cleanRef = reference.trim().toUpperCase();
+  const cleanToken = accessToken.trim();
+
+  if (!cleanRef) {
+    throw new ApiError(
+      'Please enter your Report Reference code (e.g., NG-2026-ABC123).',
+      400,
+      'INVALID_REFERENCE'
+    );
+  }
+
+  const referencePattern = /^NG-\d{4}-[A-Z0-9]{6}$/;
+  if (!referencePattern.test(cleanRef)) {
+    throw new ApiError(
+      'Invalid Report Reference format. Reference code must follow the format NG-YYYY-XXXXXX (e.g., NG-2026-ABC123).',
+      400,
+      'INVALID_REFERENCE'
+    );
+  }
+
+  if (!cleanToken) {
+    throw new ApiError(
+      'Please enter your one-time Access Token provided upon submission.',
+      400,
+      'REPORT_ACCESS_TOKEN_REQUIRED'
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/reports/lookup/${encodeURIComponent(cleanRef)}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'X-Report-Access-Token': cleanToken,
+      },
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your internet connection or verify the backend server is running.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+      throw new ApiError(
+        'Access token is required to view this report. Please provide the token received upon submission.',
+        401,
+        'REPORT_ACCESS_TOKEN_REQUIRED'
+      );
+    }
+
+    if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
+      throw new ApiError(
+        'Report access denied: The access token is incorrect, expired, or the report does not exist. (Report tokens expire after 7 days)',
+        404,
+        'REPORT_ACCESS_DENIED'
+      );
+    }
+
+    if (response.status === 503) {
+      throw new ApiError(
+        'The incident report could not be retrieved from storage at this time. Please try again later.',
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: ReportDetailResponse = await response.json();
   return result;
 }

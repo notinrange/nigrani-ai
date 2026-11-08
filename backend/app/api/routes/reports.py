@@ -14,7 +14,7 @@ from app.schemas.report import ReportCreateForm, ReportCreateResponse
 from app.schemas.report import ReportDetailResponse
 from app.services.image_validation import validate_image_bytes
 from app.services.report_persistence import persist_report
-from app.services.report_access import get_report_for_access
+from app.services.report_access import get_report_for_access, get_report_for_reference_access
 from app.storage.evidence import SupabaseEvidenceStorage
 from app.core.throttle import ReportAccessThrottle
 
@@ -90,6 +90,64 @@ async def create_report(
     )
 
 
+def _require_report_access_token(
+    request: Request,
+    access_token: str | None,
+    throttle: ReportAccessThrottle,
+) -> tuple[str, str]:
+    client_key = request.client.host if request.client else "unknown"
+    if throttle.is_blocked(client_key):
+        raise ReportAccessDeniedError()
+    if not access_token:
+        throttle.record_failure(client_key)
+        raise ReportAccessTokenRequiredError()
+    return access_token, client_key
+
+
+def _record_access_denial(throttle: ReportAccessThrottle, client_key: str) -> None:
+    throttle.record_failure(client_key)
+
+
+def _private_report_dependencies(
+    settings: Settings,
+    supabase_provider: SupabaseClientProvider,
+) -> tuple[SupabaseReportRepository, SupabaseEvidenceStorage]:
+    client = supabase_provider.get_client()
+    return (
+        SupabaseReportRepository(client),
+        SupabaseEvidenceStorage(client, settings.supabase_evidence_bucket),
+    )
+
+
+@router.get(
+    "/lookup/{reference}",
+    response_model=ReportDetailResponse,
+    summary="Retrieve a private report by reference with its report access token",
+)
+def retrieve_report_by_reference(
+    request: Request,
+    reference: str,
+    access_token: Annotated[str | None, Header(alias="X-Report-Access-Token")] = None,
+    settings: Settings = Depends(get_app_settings),
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+) -> ReportDetailResponse:
+    token, client_key = _require_report_access_token(request, access_token, throttle)
+    repository, storage = _private_report_dependencies(settings, supabase_provider)
+    try:
+        return get_report_for_reference_access(
+            reference=reference,
+            access_token=token,
+            repository=repository,
+            storage=storage,
+            token_ttl_days=settings.report_access_token_ttl_days,
+            signed_url_ttl_seconds=settings.report_evidence_signed_url_ttl_seconds,
+        )
+    except ReportAccessDeniedError:
+        _record_access_denial(throttle, client_key)
+        raise
+
+
 @router.get(
     "/{report_id}",
     response_model=ReportDetailResponse,
@@ -103,25 +161,18 @@ def retrieve_report(
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
 ) -> ReportDetailResponse:
-    client_key = request.client.host if request.client else "unknown"
-    if throttle.is_blocked(client_key):
-        raise ReportAccessDeniedError()
-    if not access_token:
-        throttle.record_failure(client_key)
-        raise ReportAccessTokenRequiredError()
+    token, client_key = _require_report_access_token(request, access_token, throttle)
 
-    client = supabase_provider.get_client()
-    repository = SupabaseReportRepository(client)
-    storage = SupabaseEvidenceStorage(client, settings.supabase_evidence_bucket)
+    repository, storage = _private_report_dependencies(settings, supabase_provider)
     try:
         return get_report_for_access(
             report_id=report_id,
-            access_token=access_token,
+            access_token=token,
             repository=repository,
             storage=storage,
             token_ttl_days=settings.report_access_token_ttl_days,
             signed_url_ttl_seconds=settings.report_evidence_signed_url_ttl_seconds,
         )
     except ReportAccessDeniedError:
-        throttle.record_failure(client_key)
+        _record_access_denial(throttle, client_key)
         raise

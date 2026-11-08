@@ -64,3 +64,32 @@ export interface ApiErrorEnvelope {
     request_id?: string;
   };
 }
+
+export interface ReportEvidence {
+  mime_type: 'image/jpeg' | 'image/png' | 'image/webp' | string;
+  size_bytes: number;
+  signed_url: string;
+  signed_url_expires_at: string;
+}
+
+export interface ReportEvent {
+  id: string;
+  event_type: string;
+  channel?: string | null;
+  message?: string | null;
+  created_at: string;
+}
+
+export interface ReportDetailResponse {
+  report_id: string;
+  reference: string;
+  description: string;
+  locality: string;
+  landmark?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  submitted_at: string;
+  status: ReportStatus | string;
+  evidence: ReportEvidence;
+  events: ReportEvent[];
+}

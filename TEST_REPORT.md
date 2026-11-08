@@ -241,3 +241,29 @@ git diff --check
 
 - The owner must run `0002_report_idempotency.sql` in Supabase after `0001_init.sql`.
 - Live Supabase concurrency and migration verification were not performed in automated tests.
+
+## 9. M1.8 reference lookup addendum — 2026-11-08
+
+### Tests executed
+
+```bash
+cd backend
+AI_PROVIDER=mock .venv/bin/python -m pytest -q
+git diff --check
+```
+
+### Results
+
+- Backend pytest: PASS — 58 tests passed in 8.00s.
+- Valid reference plus token: PASS.
+- Invalid reference: PASS; generic authorization denial and no evidence signing.
+- Incorrect token: PASS.
+- Expired token: PASS.
+- Unauthorized access to another report: PASS.
+- Existing UUID report retrieval endpoint: PASS; retained unchanged.
+- Shared authorization behavior: PASS; reference and UUID paths use the same service authorization and response assembly.
+- Application import and OpenAPI route/header verification: PASS.
+
+### Remaining blockers
+
+- Live Supabase reference lookup was not executed in automated tests; mocked repository and storage adapters were used.

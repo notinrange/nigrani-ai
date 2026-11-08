@@ -12,6 +12,13 @@ from app.core.errors import (
 )
 
 
+REPORT_DETAIL_COLUMNS = (
+    "id, reference, access_token_hash, status, user_description, "
+    "locality, landmark, latitude, longitude, image_storage_key, "
+    "image_mime_type, image_size_bytes, created_at"
+)
+
+
 class SupabaseReportRepository:
     """Persist report metadata through Supabase's Data API."""
 
@@ -73,15 +80,20 @@ class SupabaseReportRepository:
     def get_by_id(self, report_id: str) -> dict[str, Any] | None:
         """Load internal report fields needed for token authorization and display."""
 
+        return self._get_one("id", report_id)
+
+    def get_by_reference(self, reference: str) -> dict[str, Any] | None:
+        """Load the same internal fields using the human-facing report reference."""
+
+        return self._get_one("reference", reference)
+
+    def _get_one(self, column: str, value: str) -> dict[str, Any] | None:
+
         try:
             response = (
                 self._client.table("reports")
-                .select(
-                    "id, reference, access_token_hash, status, user_description, "
-                    "locality, landmark, latitude, longitude, image_storage_key, "
-                    "image_mime_type, image_size_bytes, created_at"
-                )
-                .eq("id", report_id)
+                .select(REPORT_DETAIL_COLUMNS)
+                .eq(column, value)
                 .limit(1)
                 .execute()
             )

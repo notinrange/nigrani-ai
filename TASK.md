@@ -67,6 +67,7 @@ Acceptance: frontend runs, backend health responds, Supabase migration applied a
 - [x] M1.5 Antigravity: connect report form to API and success/error states.
 - [x] M1.6 Codex: get-own-report endpoint requiring report access token; no public global list. Implemented `GET /api/v1/reports/{report_id}` with header-only token verification, expiry checks, safe response fields, short-lived private evidence URLs, event timeline, generic unauthorized errors and process-local failed-attempt throttling.
 - [x] M1.7 Codex: idempotent report creation using optional validated `Idempotency-Key`; database uniqueness, same-payload replay without token replay, same-key conflict handling, concurrent request safety, and failed-attempt recovery.
+- [x] M1.8 Codex: reference-based report lookup at `GET /api/v1/reports/lookup/{reference}`, reusing M1.6 authorization, expiry, throttling and safe response logic.
 
 Acceptance: safe demo photo uploaded; metadata stored; no public evidence URL; only token holder reads report.
 
@@ -100,7 +101,7 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 Acceptance: no public post without explicit consent and operator approval; no resident PII or exact coordinates.
 
 ### M5 — Dashboard, tests and packaging
-- [ ] M5.1 Antigravity: report detail/timeline; dashboard never exposes other residents' reports.
+- [x] M5.1 Antigravity: report detail/timeline lookup via GET /api/v1/reports/lookup/{reference}; dashboard never exposes other residents' reports.
 - [ ] M5.2 Codex: backend tests for auth token, upload, routing, consent and statuses.
 - [ ] M5.3 Both: E2E run with mock mode; inspect mobile/desktop and error states.
 - [ ] M5.4 Owner: use non-sensitive demo photo/data; capture screenshots.
@@ -262,6 +263,33 @@ Blockers/assumptions:
 TASK.md updated: yes
 Next exact task: M2.1 (verify current ADK Python APIs against official docs and installed version).
 
+Date/time: 2026-11-08T06:32:42Z
+Agent/tool: Codex
+Task ID: M1.8
+Files changed:
+  - API_CONTRACT.md
+  - TASK.md
+  - TEST_REPORT.md
+  - backend/app/api/routes/reports.py
+  - backend/app/repositories/reports.py
+  - backend/app/services/report_access.py
+  - backend/tests/test_report_access.py
+Implementation summary:
+  - Added `GET /api/v1/reports/lookup/{reference}` with the existing `X-Report-Access-Token` header.
+  - Added reference validation and repository lookup while keeping the UUID endpoint unchanged.
+  - Shared token verification, expiry checks, throttling, signed evidence and safe response assembly between both endpoints.
+Commands run:
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q` (from `backend`)
+  - `git diff --check`
+Tests/build results:
+  - Backend pytest: 58 passed in 8.00s.
+  - Reference lookup tests cover valid access, invalid reference, wrong token, expiry and unauthorized report access.
+  - Application import and route/OpenAPI verification passed.
+Blockers/assumptions:
+  - Live Supabase reference lookup remains an owner-environment verification item.
+TASK.md updated: yes
+Next exact task: M2.1 (verify current ADK Python APIs against official docs and installed version).
+
 Date/time: 2026-11-08T04:41:49Z
 Agent/tool: Codex
 Task ID: M1.1
@@ -377,6 +405,52 @@ Blockers/assumptions:
   - Live Supabase storage/database upload was not performed; unit tests use mocked Supabase adapters.
 TASK.md updated: yes
 Next exact task: M1.6 — implement token-authenticated own-report retrieval and wrong-token/wrong-report-ID tests.
+```
+
+```text
+Date/time: 2026-11-08T12:45:00+05:30
+Agent/tool: Antigravity
+Task ID: M5.1 / M1.8 Frontend Report Lookup Integration & Error States
+Files changed:
+  - frontend/src/types/report.ts
+  - frontend/src/services/api.ts
+  - frontend/src/components/dashboard/DashboardShell.tsx
+  - frontend/src/tests/DashboardShell.test.tsx
+  - TASK.md
+Implementation summary:
+  - Integrated "Look Up Report" button on My Report page directly with `GET /api/v1/reports/lookup/{reference}` using `VITE_API_BASE_URL`.
+  - Normalized `VITE_API_BASE_URL` with automatic `/api/v1` path resolution and trailing slash sanitization.
+  - Provided `X-Report-Access-Token` request header with the resident's token. Access tokens are never logged or exposed in URLs.
+  - Removed all mock lookup logic and delays.
+  - Implemented the complete error state suite:
+    - Invalid reference format validation (`NG-YYYY-XXXXXX`) client-side and server-side.
+    - Incorrect access token handling (404 `REPORT_ACCESS_DENIED`).
+    - Expired token handling with 7-day TTL disclosure.
+    - Network error handling with backend connectivity guidance.
+    - Expired signed image URL detection (evaluates `signed_url_expires_at` and `img.onError`) with an inline "Refresh Image Link" action to fetch fresh signed URLs.
+  - Rendered truthful backend report data: reference, status, description, locality, landmark, coordinates, evidence photograph (with MIME type and file size), timestamp, recorded server events, and lifecycle timeline.
+Commands run:
+  - `cd frontend && npm run typecheck`
+  - `cd frontend && npm test -- --run`
+  - `cd frontend && npm run build`
+  - `cd backend && ./.venv/bin/python -m pytest -q`
+Tests/build results:
+  - Frontend typecheck: 0 errors.
+  - Frontend tests: 3 test files, 16 passed (100% pass rate).
+  - Frontend production build: `vite build` completed cleanly; assets generated in `frontend/dist`.
+  - Backend tests: 58 passed in 14.41s.
+Verified behavior:
+  - Valid report reference + matching token loads actual incident data, private photograph signed URL, and event log.
+  - Invalid reference formats trigger explicit validation errors without firing network requests.
+  - Missing token prompts 401 Unauthorized.
+  - Invalid/expired token prompts 404 Access Denied / Expired.
+  - Network disconnection or backend unreachable renders clear network failure error.
+  - Expired signed photograph links display an expiration badge and a refresh button to request a fresh signed URL.
+  - No direct Supabase client calls made from the browser; no secrets exposed.
+Blockers/assumptions:
+  - Evidence images rely on backend-generated signed Supabase Storage URLs (`signed_url`), which expire after 15 minutes.
+TASK.md updated: yes
+Next exact task: M2.1 — Verify current ADK Python APIs against official docs and installed version.
 ```
 
 ## 7. Changelog

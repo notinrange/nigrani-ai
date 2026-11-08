@@ -9,9 +9,20 @@ import {
   Trash2,
   HelpCircle,
   Sparkles,
+  CheckCircle2,
+  Image as ImageIcon,
+  ExternalLink,
+  Calendar,
 } from 'lucide-react';
-import { StoredReportSession } from '../../types/report';
-import { getActiveReportSession, clearActiveReportSession } from '../../services/api';
+import { StoredReportSession, ReportDetailResponse, ReportStatus } from '../../types/report';
+import {
+  getActiveReportSession,
+  clearActiveReportSession,
+  saveActiveReportSession,
+  fetchReportByReference,
+  ApiError,
+  API_BASE_URL,
+} from '../../services/api';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
@@ -28,34 +39,167 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   activeSession,
   onClearSession,
 }) => {
-  const [lookupRef, setLookupRef] = useState('');
-  const [lookupToken, setLookupToken] = useState('');
-  const [lookupMessage, setLookupMessage] = useState<string | null>(null);
+  const currentSession = activeSession || getActiveReportSession();
 
-  const report = activeSession || getActiveReportSession();
+  const [lookupRef, setLookupRef] = useState(currentSession?.reference || '');
+  const [lookupToken, setLookupToken] = useState(currentSession?.access_token || '');
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [reportDetail, setReportDetail] = useState<ReportDetailResponse | null>(null);
+  const [lookupSuccess, setLookupSuccess] = useState<string | null>(null);
+  const [imageLoadError, setImageLoadError] = useState(false);
+  const [lookupError, setLookupError] = useState<{
+    type: 'invalid_ref' | 'unauthorized' | 'expired' | 'network' | 'validation' | 'server';
+    title: string;
+    message: string;
+  } | null>(null);
 
-  const handleLookup = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLookupMessage(null);
+  const handleLookup = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (isLookingUp) return;
 
-    if (!lookupRef.trim()) {
-      setLookupMessage('Please enter your Report Reference code (e.g., NG-2026-ABC123).');
+    setLookupError(null);
+    setLookupSuccess(null);
+    setImageLoadError(false);
+
+    const ref = lookupRef.trim().toUpperCase();
+    const token = lookupToken.trim();
+
+    if (!ref) {
+      setLookupError({
+        type: 'invalid_ref',
+        title: 'Report Reference Required',
+        message: 'Please enter your Report Reference code (e.g., NG-2026-ABC123).',
+      });
       return;
     }
 
-    if (!lookupToken.trim()) {
-      setLookupMessage('Please enter your one-time Access Token provided upon report submission.');
+    const referencePattern = /^NG-\d{4}-[A-Z0-9]{6}$/;
+    if (!referencePattern.test(ref)) {
+      setLookupError({
+        type: 'invalid_ref',
+        title: 'Invalid Report Reference',
+        message: 'Report reference must follow the format NG-YYYY-XXXXXX (e.g., NG-2026-ABC123).',
+      });
       return;
     }
 
-    // In mock mode / shell:
-    setLookupMessage('Looking up report... If this report was filed in this browser session, it will appear above. Otherwise, live token verification will be available once backend endpoint M1.6 is deployed.');
+    if (!token) {
+      setLookupError({
+        type: 'unauthorized',
+        title: 'Access Token Required',
+        message: 'Please enter your one-time Access Token provided upon submission.',
+      });
+      return;
+    }
+
+    setIsLookingUp(true);
+
+    try {
+      const detail = await fetchReportByReference(ref, token);
+      setReportDetail(detail);
+      setLookupSuccess(`Live report record ${detail.reference} retrieved successfully.`);
+
+      // Persist the retrieved report into the active browser session
+      const updatedSession: StoredReportSession = {
+        report_id: detail.report_id,
+        reference: detail.reference,
+        access_token: token,
+        status: detail.status as ReportStatus,
+        created_at: detail.submitted_at,
+        locality: detail.locality,
+        landmark: detail.landmark || undefined,
+        description: detail.description,
+        has_coordinates: detail.latitude !== null && detail.longitude !== null,
+        latitude: detail.latitude ?? undefined,
+        longitude: detail.longitude ?? undefined,
+        include_contact_in_complaint: false,
+        image_preview_url: detail.evidence?.signed_url,
+      };
+      saveActiveReportSession(updatedSession);
+    } catch (err: unknown) {
+      setReportDetail(null);
+      if (err instanceof ApiError) {
+        if (err.code === 'INVALID_REFERENCE') {
+          setLookupError({
+            type: 'invalid_ref',
+            title: 'Invalid Report Reference',
+            message: err.message,
+          });
+        } else if (err.statusCode === 401 || err.code === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+          setLookupError({
+            type: 'unauthorized',
+            title: 'Unauthorized: Access Token Required',
+            message: err.message,
+          });
+        } else if (err.statusCode === 404 || err.code === 'REPORT_ACCESS_DENIED') {
+          setLookupError({
+            type: 'expired',
+            title: 'Access Denied / Incorrect or Expired Token',
+            message: err.message,
+          });
+        } else if (err.code === 'NETWORK_ERROR') {
+          setLookupError({
+            type: 'network',
+            title: 'Network Connection Failure',
+            message: err.message,
+          });
+        } else {
+          setLookupError({
+            type: 'server',
+            title: 'Lookup Failed',
+            message: err.message,
+          });
+        }
+      } else {
+        const msg = err instanceof Error ? err.message : 'An unexpected error occurred.';
+        setLookupError({
+          type: 'network',
+          title: 'Lookup Failed',
+          message: msg,
+        });
+      }
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
+  const handleRefreshImage = async () => {
+    await handleLookup();
   };
 
   const handleClear = () => {
     clearActiveReportSession();
+    setReportDetail(null);
+    setImageLoadError(false);
+    setLookupRef('');
+    setLookupToken('');
+    setLookupError(null);
+    setLookupSuccess(null);
     onClearSession();
   };
+
+  // Determine which data to display: live backend reportDetail takes precedence over stored session
+  const displayReference = reportDetail?.reference || currentSession?.reference;
+  const displayStatus = reportDetail?.status || currentSession?.status;
+  const displayLocality = reportDetail?.locality || currentSession?.locality;
+  const displayLandmark = reportDetail?.landmark || currentSession?.landmark;
+  const displayDescription = reportDetail?.description || currentSession?.description;
+  const displaySubmittedAt = reportDetail?.submitted_at || currentSession?.created_at;
+  const displayHasCoords = reportDetail
+    ? reportDetail.latitude !== null && reportDetail.longitude !== null
+    : currentSession?.has_coordinates;
+  const displayLat = reportDetail ? reportDetail.latitude : currentSession?.latitude;
+  const displayLng = reportDetail ? reportDetail.longitude : currentSession?.longitude;
+  const displayPhotoUrl = reportDetail?.evidence?.signed_url || currentSession?.image_preview_url;
+  const displayEvents = reportDetail?.events || [];
+
+  const isSignedUrlExpired = Boolean(
+    reportDetail?.evidence?.signed_url_expires_at &&
+      new Date(reportDetail.evidence.signed_url_expires_at).getTime() <= Date.now()
+  );
+  const isPhotoExpiredOrFailed = isSignedUrlExpired || imageLoadError;
+
+  const hasReportToDisplay = Boolean(displayReference);
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-8 animate-fade-in">
@@ -67,7 +211,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             <span className="text-xs text-slate-500 font-mono">Private Session</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            My Report Status & Timeline
+            My Report Status &amp; Timeline
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
             Track your submitted incident and verify complaint progress with truthful status tracking.
@@ -86,7 +230,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       </div>
 
       {/* ACTIVE REPORT CARD OR EMPTY STATE */}
-      {report ? (
+      {hasReportToDisplay ? (
         <div className="space-y-6">
           {/* Main Status Banner */}
           <Card className="p-5 sm:p-6 border-brand-200 bg-white space-y-5">
@@ -96,14 +240,17 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   Report Reference
                 </span>
                 <span className="text-xl sm:text-2xl font-bold font-mono text-brand-800 tracking-tight">
-                  {report.reference}
+                  {displayReference}
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
                 <Badge variant="success" size="md">
-                  Status: {report.status}
+                  Status: {displayStatus}
                 </Badge>
+                {reportDetail && (
+                  <Badge variant="info" size="sm">Live Backend Data</Badge>
+                )}
                 <button
                   onClick={handleClear}
                   title="Clear active session from this browser"
@@ -121,10 +268,17 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 <div className="flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-semibold text-slate-800 block">Location</span>
-                    <span className="text-slate-600">{report.locality}</span>
-                    {report.landmark && (
-                      <span className="text-slate-500 block text-[11px]">Landmark: {report.landmark}</span>
+                    <span className="font-semibold text-slate-800 block">Incident Location</span>
+                    <span className="text-slate-600">{displayLocality}</span>
+                    {displayLandmark && (
+                      <span className="text-slate-500 block text-[11px]">
+                        Landmark: {displayLandmark}
+                      </span>
+                    )}
+                    {displayHasCoords && displayLat !== undefined && displayLng !== undefined && (
+                      <span className="text-[11px] font-mono text-slate-500 block mt-0.5">
+                        GPS: {displayLat}, {displayLng}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -132,10 +286,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 <div className="flex items-start gap-2">
                   <Clock className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-semibold text-slate-800 block">Registered At</span>
+                    <span className="font-semibold text-slate-800 block">Submission Timestamp</span>
                     <span className="text-slate-600">
-                      {new Date(report.created_at).toLocaleDateString()} at{' '}
-                      {new Date(report.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {displaySubmittedAt
+                        ? `${new Date(displaySubmittedAt).toLocaleDateString()} at ${new Date(
+                            displaySubmittedAt
+                          ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                        : 'Recorded'}
                     </span>
                   </div>
                 </div>
@@ -147,28 +304,73 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   <div>
                     <span className="font-semibold text-slate-800 block">Privacy Protections</span>
                     <span className="text-slate-600">
-                      {report.has_coordinates
+                      {displayHasCoords
                         ? 'GPS pin attached (private to official grievance)'
                         : 'No GPS pin attached'}
                     </span>
                     <span className="text-slate-500 block text-[11px]">
-                      {report.include_contact_in_complaint
-                        ? 'Contact included in complaint'
-                        : 'Contact details kept confidential'}
+                      Evidence stored in private bucket · Omitted from public feeds
                     </span>
                   </div>
                 </div>
 
-                {report.image_preview_url && (
+                {/* Evidence Photograph */}
+                {displayPhotoUrl && (
                   <div className="flex items-start gap-2">
-                    <FileText className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-semibold text-slate-800 block">Evidence Preview</span>
-                      <img
-                        src={report.image_preview_url}
-                        alt="Submitted evidence preview"
-                        className="w-24 h-16 object-cover rounded-md border border-slate-200 mt-1"
-                      />
+                    <ImageIcon className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-slate-800 block">
+                          Evidence Photograph
+                        </span>
+                        {isPhotoExpiredOrFailed && (
+                          <Badge variant="warning" size="sm">URL Expired</Badge>
+                        )}
+                      </div>
+
+                      {isPhotoExpiredOrFailed ? (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3 max-w-xs space-y-2 text-xs">
+                          <p className="text-amber-800 text-[11px] leading-snug">
+                            The signed photograph link has expired (temporary private links expire after 15 minutes for citizen privacy).
+                          </p>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={handleRefreshImage}
+                            disabled={isLookingUp}
+                            isLoading={isLookingUp}
+                          >
+                            Refresh Image Link
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="relative group">
+                          <img
+                            src={displayPhotoUrl}
+                            alt="Incident evidence photo"
+                            onError={() => setImageLoadError(true)}
+                            className="w-32 h-20 object-cover rounded-lg border border-slate-200 shadow-2xs"
+                          />
+                          {reportDetail?.evidence && (
+                            <div className="text-[10px] text-slate-500 mt-1 space-y-0.5">
+                              <span className="block font-mono">
+                                {reportDetail.evidence.mime_type.toUpperCase()} ·{' '}
+                                {(reportDetail.evidence.size_bytes / 1024).toFixed(1)} KB
+                              </span>
+                              <a
+                                href={displayPhotoUrl}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                className="inline-flex items-center gap-1 text-brand-700 hover:text-brand-800 underline"
+                              >
+                                <span>View full size</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -176,26 +378,60 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </div>
 
             {/* Observation block */}
-            <div className="bg-slate-50 rounded-lg p-3 text-xs space-y-1 border border-slate-200/80">
-              <span className="font-semibold text-slate-700 block">Resident Observation:</span>
-              <p className="text-slate-600 leading-relaxed italic">
-                "{report.description}"
+            <div className="bg-slate-50 rounded-lg p-3.5 text-xs space-y-1 border border-slate-200/80">
+              <span className="font-semibold text-slate-700 block">Incident Description:</span>
+              <p className="text-slate-700 leading-relaxed italic whitespace-pre-wrap">
+                "{displayDescription}"
               </p>
             </div>
           </Card>
 
-          {/* TRUTHFUL WORKFLOW TIMELINE */}
-          <Card className="p-5 sm:p-6 space-y-4">
+          {/* BACKEND EVENT TIMELINE & WORKFLOW LIFECYCLE */}
+          <Card className="p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-brand-600" />
-                <span>Incident Lifecycle Timeline</span>
+                <span>Incident Lifecycle &amp; Event Timeline</span>
               </h2>
               <span className="text-xs text-slate-500 font-mono">Truthful State Tracking</span>
             </div>
 
-            {/* Timeline Steps */}
-            <div className="space-y-4 pt-2">
+            {/* Actual Backend Audit Events (if retrieved from server) */}
+            {displayEvents.length > 0 && (
+              <div className="space-y-2.5 bg-brand-50/40 border border-brand-100 rounded-xl p-4">
+                <h3 className="text-xs font-semibold text-brand-900 flex items-center gap-1.5 uppercase tracking-wider">
+                  <Calendar className="w-3.5 h-3.5 text-brand-700" />
+                  <span>Recorded Server Events</span>
+                </h3>
+                <ul className="space-y-2 text-xs">
+                  {displayEvents.map((ev) => (
+                    <li
+                      key={ev.id}
+                      className="bg-white border border-brand-200/80 rounded-lg p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 shadow-2xs"
+                    >
+                      <div>
+                        <span className="font-semibold text-slate-800 block">
+                          {ev.event_type}
+                        </span>
+                        {ev.message && (
+                          <span className="text-slate-600 text-[11px] block">{ev.message}</span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                        {new Date(ev.created_at).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Standard Truthful Workflow Progression */}
+            <div className="space-y-4 pt-1">
               {/* Step 1: Completed */}
               <div className="flex items-start gap-3.5">
                 <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center text-xs shrink-0 border border-emerald-300">
@@ -204,10 +440,15 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 <div className="text-xs leading-relaxed space-y-0.5">
                   <p className="font-semibold text-slate-900">1. Evidence Received</p>
                   <p className="text-slate-600">
-                    Observation and photo evidence registered in private session.
+                    Observation and photo evidence registered in private object storage.
                   </p>
                   <span className="text-[11px] text-slate-400">
-                    {new Date(report.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {displaySubmittedAt
+                      ? new Date(displaySubmittedAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : 'Completed'}
                   </span>
                 </div>
               </div>
@@ -277,9 +518,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             <FileText className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-lg font-semibold text-slate-900">No Active Incident Report in this Browser</h3>
+            <h3 className="text-lg font-semibold text-slate-900">
+              No Active Incident Report in this Browser
+            </h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              If you recently submitted a report, it will show here. You can also file a new report or restore a report using its access credentials.
+              If you recently submitted a report, it will show here. You can also file a new report or look up an existing report below using your reference and access token.
             </p>
           </div>
           <Button
@@ -293,7 +536,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         </Card>
       )}
 
-      {/* LOOKUP FORM ACCORDION / CARD */}
+      {/* LOOKUP FORM CARD */}
       <Card className="p-5 sm:p-6 bg-slate-50 border-slate-200 space-y-4">
         <div className="flex items-center gap-2 text-slate-800 font-semibold text-sm">
           <Shield className="w-4 h-4 text-brand-600" />
@@ -301,50 +544,105 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         </div>
 
         <p className="text-xs text-slate-500">
-          Enter your reference code and secret access token to check report events.
+          Enter your reference code and secret access token to retrieve live report status and evidence from the backend.
         </p>
 
-        <form onSubmit={handleLookup} className="space-y-3">
+        <form onSubmit={handleLookup} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="lookup-ref" className="block text-xs font-medium text-slate-700 mb-1">
-                Report Reference
+                Report Reference <span className="text-rose-500">*</span>
               </label>
               <input
                 id="lookup-ref"
                 type="text"
+                disabled={isLookingUp}
                 value={lookupRef}
                 onChange={(e) => setLookupRef(e.target.value)}
                 placeholder="NG-2026-ABC123"
-                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 focus:border-brand-500 bg-white"
+                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 focus:border-brand-500 bg-white disabled:bg-slate-100 disabled:cursor-not-allowed"
               />
             </div>
 
             <div>
               <label htmlFor="lookup-token" className="block text-xs font-medium text-slate-700 mb-1">
-                Access Token
+                Access Token <span className="text-rose-500">*</span>
               </label>
               <input
                 id="lookup-token"
                 type="password"
+                disabled={isLookingUp}
                 value={lookupToken}
                 onChange={(e) => setLookupToken(e.target.value)}
                 placeholder="tok_..."
-                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 focus:border-brand-500 bg-white"
+                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 focus:border-brand-500 bg-white disabled:bg-slate-100 disabled:cursor-not-allowed"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <Button type="submit" variant="secondary" size="sm" className="text-xs">
-              Look Up Report
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              disabled={isLookingUp}
+              isLoading={isLookingUp}
+              className="text-xs"
+            >
+              {isLookingUp ? 'Looking Up Report...' : 'Look Up Report'}
             </Button>
-            <span className="text-[11px] text-slate-400">Tokens are never saved in URLs</span>
+            <span className="text-[11px] text-slate-500 flex items-center gap-1">
+              <Lock className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Token is sent as X-Report-Access-Token header (never in URL)</span>
+            </span>
           </div>
 
-          {lookupMessage && (
-            <Alert type="info" className="text-xs mt-2" onDismiss={() => setLookupMessage(null)}>
-              {lookupMessage}
+          {/* SUCCESS NOTIFICATION */}
+          {lookupSuccess && (
+            <Alert
+              type="success"
+              title="Report Retrieved"
+              onDismiss={() => setLookupSuccess(null)}
+              className="text-xs mt-3"
+            >
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{lookupSuccess}</span>
+              </div>
+            </Alert>
+          )}
+
+          {/* ERROR STATES: INVALID REFERENCE, UNAUTHORIZED, EXPIRED, NETWORK, OR VALIDATION */}
+          {lookupError && (
+            <Alert
+              type={lookupError.type === 'expired' ? 'warning' : 'error'}
+              title={lookupError.title}
+              onDismiss={() => setLookupError(null)}
+              className="text-xs mt-3"
+            >
+              <div className="space-y-1">
+                <p>{lookupError.message}</p>
+                {lookupError.type === 'invalid_ref' && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Format reminder: Reference codes follow the pattern <code className="bg-slate-100 px-1 rounded font-mono">NG-YYYY-XXXXXX</code> (e.g. <code className="bg-slate-100 px-1 rounded font-mono">NG-2026-ABC123</code>).
+                  </p>
+                )}
+                {lookupError.type === 'unauthorized' && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Tip: The access token is required to verify report ownership and protect citizen grievance records.
+                  </p>
+                )}
+                {lookupError.type === 'expired' && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Tip: Nigrani AI access tokens are valid for 7 days. If your token expired or was lost, you will need to submit a new incident report.
+                  </p>
+                )}
+                {lookupError.type === 'network' && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Tip: Ensure the FastAPI backend server is reachable at <code className="bg-slate-100 px-1 rounded font-mono">{API_BASE_URL}</code>.
+                  </p>
+                )}
+              </div>
             </Alert>
           )}
         </form>
@@ -354,9 +652,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       <div className="bg-slate-100 rounded-xl p-4 sm:p-5 flex items-start gap-3 text-xs text-slate-600">
         <HelpCircle className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <h4 className="font-semibold text-slate-800">Why is there no public dashboard of all reports?</h4>
+          <h4 className="font-semibold text-slate-800">
+            Why is there no public dashboard of all reports?
+          </h4>
           <p className="leading-relaxed">
-            Nigrani AI protects citizen safety and privacy. Displaying all reports publicly could expose residents to harassment or property disputes. Only you, holding your private session access token, can view your incident details.
+            Nigrani AI protects citizen safety and privacy. Displaying all reports publicly could expose residents to retaliation or property disputes. Only you, holding your private session access token, can authorize and view your incident details.
           </p>
         </div>
       </div>

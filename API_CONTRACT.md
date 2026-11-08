@@ -97,6 +97,18 @@ The endpoint returns only safe report information and a short-lived signed URL f
 
 Missing tokens return `401` with `REPORT_ACCESS_TOKEN_REQUIRED`. Invalid, expired, malformed or unknown report references use the same generic `404` `REPORT_ACCESS_DENIED` response so unauthorized callers cannot distinguish report existence. Storage or database availability failures return a safe `503` error envelope.
 
+## `GET /api/v1/reports/lookup/{reference}`
+
+Requires the same `X-Report-Access-Token` header and uses the same expiry,
+throttling, constant-time token-hash verification, signed-evidence handling and
+safe response schema as the UUID-based report endpoint above. The reference is
+normalized to uppercase and must match `NG-YYYY-XXXXXX` where `YYYY` is a
+four-digit year and `XXXXXX` contains six alphanumeric characters.
+
+The response is identical to `GET /api/v1/reports/{report_id}`. Invalid,
+unknown, expired or unauthorized references return the same generic
+`REPORT_ACCESS_DENIED` error; no report existence information is disclosed.
+
 ## `POST /api/v1/reports/{report_id}/analyze`
 
 Requires report token and prior AI consent. Returns/updates validated analysis:
