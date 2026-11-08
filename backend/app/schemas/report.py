@@ -1,0 +1,50 @@
+"""Request schemas for the validation-only report intake stage."""
+
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
+
+
+def _required_text(value: str, field_name: str) -> str:
+    normalized = value.strip()
+    if not normalized:
+        raise ValueError(f"{field_name} must not be blank")
+    return normalized
+
+
+class ReportCreateForm(BaseModel):
+    """The non-file fields from the API contract's multipart report request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: Annotated[str, Field(min_length=10, max_length=2000)]
+    locality: Annotated[str, Field(min_length=1, max_length=200)]
+    landmark: Annotated[str | None, Field(default=None, max_length=300)] = None
+    latitude: Annotated[FiniteFloat | None, Field(default=None, ge=-90, le=90)] = None
+    longitude: Annotated[FiniteFloat | None, Field(default=None, ge=-180, le=180)] = None
+    contact_name: Annotated[str | None, Field(default=None, max_length=200)] = None
+    contact_email: Annotated[str | None, Field(default=None, max_length=254)] = None
+    contact_phone: Annotated[str | None, Field(default=None, max_length=40)] = None
+    include_contact_in_complaint: bool = False
+    consent_ai_processing: bool
+
+    @field_validator("description", "locality")
+    @classmethod
+    def validate_required_text(cls, value: str, info) -> str:
+        return _required_text(value, info.field_name)
+
+    @field_validator("landmark", "contact_name", "contact_email", "contact_phone")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+    @model_validator(mode="after")
+    def validate_coordinates_and_consent(self) -> "ReportCreateForm":
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude must be provided together")
+        if not self.consent_ai_processing:
+            raise ValueError("consent_ai_processing must be true")
+        return self

@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.health import router as health_router
+from app.api.routes.reports import router as reports_router
 from app.core.errors import install_exception_handlers, new_request_id
 from app.core.settings import Settings, get_settings
 from app.core.supabase import SupabaseClientProvider
@@ -41,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_exception_handlers(app)
     app.include_router(health_router, prefix=resolved_settings.api_v1_prefix)
+    app.include_router(reports_router, prefix=resolved_settings.api_v1_prefix)
     return app
 
 

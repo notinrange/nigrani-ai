@@ -2,7 +2,12 @@
 
 from fastapi import Request
 
+from app.core.settings import Settings
 from app.core.supabase import SupabaseClientProvider
+
+
+def get_app_settings(request: Request) -> Settings:
+    return request.app.state.settings
 
 
 def get_supabase_provider(request: Request) -> SupabaseClientProvider:

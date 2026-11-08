@@ -47,6 +47,15 @@ class SupabaseConnectionError(AppError):
         )
 
 
+class ReportPersistenceNotImplementedError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="REPORT_PERSISTENCE_NOT_IMPLEMENTED",
+            message="Report validation is available; persistence will be added in M1.2.",
+            status_code=501,
+        )
+
+
 def request_id_for(request: Request) -> str:
     return getattr(request.state, "request_id", "unknown")
 

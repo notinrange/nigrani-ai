@@ -50,17 +50,17 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 ## 3. Implementation milestones
 
 ### M0 — Foundation
-- [ ] M0.1 Codex: inspect repo and create backend FastAPI skeleton.
-- [ ] M0.2 Codex: typed settings, health/readiness endpoint, error envelope.
-- [ ] M0.3 Codex: Supabase client adapter + config; keep secret key backend-only.
-- [ ] M0.4 Codex: SQL migration `supabase/migrations/0001_init.sql`, RLS closed, indexes and private bucket setup/instructions.
+- [x] M0.1 Codex: inspect repo and create backend FastAPI skeleton.
+- [x] M0.2 Codex: typed settings, health/readiness endpoint, error envelope.
+- [x] M0.3 Codex: Supabase client adapter + config; keep secret key backend-only.
+- [x] M0.4 Codex: SQL migration `supabase/migrations/0001_init.sql`, RLS closed, indexes and private bucket setup/instructions.
 - [x] M0.5 Antigravity: React/Vite shell, routing, mobile-first global layout.
 - [ ] M0.6 Both: verify local backend/frontend start; update API contract.
 
 Acceptance: frontend runs, backend health responds, Supabase migration applied and verified; no secret committed.
 
 ### M1 — Report intake and private evidence
-- [ ] M1.1 Codex: report create endpoint, file signature/type/size/dimension validation.
+- [x] M1.1 Codex: report create endpoint, multipart schemas, coordinate/consent validation, and secure JPEG/PNG/WebP signature, size, decode and pixel-limit validation. Persistence intentionally deferred to M1.2.
 - [ ] M1.2 Codex: private Supabase Storage upload; metadata persistence; random key.
 - [ ] M1.3 Codex: generate one-time report access token, store strong hash only.
 - [x] M1.4 Antigravity: mobile report form, image preview, description, locality, optional pin and consent.
@@ -130,8 +130,8 @@ Acceptance: demo URLs work; no secret in frontend; no persistent Render disk ass
 
 | Item | State | Required next action |
 |---|---|---|
-| Supabase project | Owner action pending | Create Mumbai project, provide only safe confirmation |
-| Supabase migration | Not yet generated | Codex M0.4 |
+| Supabase project | Owner-confirmed ready; backend readiness is healthy | Keep secret server-side and recheck before deployment |
+| Supabase migration | Owner-confirmed executed; readiness query succeeds | Verify storage/private-bucket state during M1.2 |
 | Gemini API | Must verify user's key and usage | Keep mock mode until checked |
 | Jev/TypeSafe | API unclear | Obtain official docs; not required |
 | CPCB recipient/handles | Must re-verify before use | Store verified values in config, not code |
@@ -197,6 +197,40 @@ Blockers/assumptions:
   - Backend M1.1-M1.3 create endpoint is pending on Codex side; frontend currently uses realistic mock service following API_CONTRACT.md.
 TASK.md updated: yes
 Next exact task: M1.1 (Codex report create endpoint & storage validation) or M0.6 (verify local backend/frontend start together)
+```
+
+Date/time: 2026-11-08T04:41:49Z
+Agent/tool: Codex
+Task ID: M1.1
+Files changed:
+  - backend/requirements.txt
+  - backend/app/api/deps.py
+  - backend/app/api/routes/reports.py
+  - backend/app/core/errors.py
+  - backend/app/main.py
+  - backend/app/schemas/report.py
+  - backend/app/services/__init__.py
+  - backend/app/services/image_validation.py
+  - backend/tests/test_health.py
+  - backend/tests/test_report_validation.py
+  - TASK.md
+Implementation summary:
+  Added validation-only POST /api/v1/reports multipart handling. The request validates description, locality, optional landmark/contact fields, paired/ranged coordinates, and required true AI-processing consent. Image bytes are limited to 8 MB, checked against JPEG/PNG/WebP signatures, decoded with Pillow, verified for corruption, and limited to 20 million pixels. Valid requests stop with REPORT_PERSISTENCE_NOT_IMPLEMENTED; no metadata, image, URL or Supabase write is performed before M1.2.
+Commands run:
+  - backend/.venv/bin/python -m pip install -r requirements.txt
+  - AI_PROVIDER=mock backend/.venv/bin/python -m pytest -q
+Tests/build results:
+  - Full backend pytest: 24 passed in 10.95s
+  - Added M1.1 valid-image and failure-path coverage.
+Verified behavior:
+  - Multipart OpenAPI request body is declared as multipart/form-data.
+  - JPEG, PNG and WebP decode successfully.
+  - Invalid signatures, GIF, oversized bytes, corrupt images, oversized dimensions, invalid coordinates and missing/false consent are rejected.
+  - Owner confirmed FastAPI startup, Supabase readiness and initial migration execution.
+Blockers/assumptions:
+  - Report persistence, private Storage upload, opaque object keys and report response tokens remain intentionally unimplemented until M1.2.
+TASK.md updated: yes
+Next exact task: M1.2 — private Supabase Storage upload and report metadata persistence.
 ```
 
 ## 7. Changelog

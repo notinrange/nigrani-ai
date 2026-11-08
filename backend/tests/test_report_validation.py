@@ -1,0 +1,160 @@
+"""M1.1 report intake and image validation tests."""
+
+import asyncio
+from io import BytesIO
+
+import pytest
+from PIL import Image
+from pydantic import ValidationError
+
+from app.api.routes.reports import create_report
+from app.core.errors import AppError, ReportPersistenceNotImplementedError
+from app.core.settings import Settings
+from app.schemas.report import ReportCreateForm
+from app.services.image_validation import validate_image_bytes
+
+
+def make_image(image_format: str, size: tuple[int, int] = (16, 16)) -> bytes:
+    output = BytesIO()
+    Image.new("RGB", size, color=(18, 96, 76)).save(output, format=image_format)
+    return output.getvalue()
+
+
+def valid_form(**overrides: object) -> ReportCreateForm:
+    values: dict[str, object] = {
+        "description": "Smoke-like plume visible above a roadside waste pile.",
+        "locality": "Bhalswa",
+        "consent_ai_processing": True,
+    }
+    values.update(overrides)
+    return ReportCreateForm(**values)
+
+
+@pytest.mark.parametrize(
+    ("image_format", "expected_mime"),
+    [("JPEG", "image/jpeg"), ("PNG", "image/png"), ("WEBP", "image/webp")],
+)
+def test_valid_supported_images_are_decoded(image_format: str, expected_mime: str) -> None:
+    result = validate_image_bytes(make_image(image_format), Settings(_env_file=None))
+
+    assert result.mime_type == expected_mime
+    assert result.image_format == image_format
+    assert (result.width, result.height) == (16, 16)
+
+
+def test_invalid_signature_is_rejected_even_with_an_image_content_type() -> None:
+    with pytest.raises(AppError, match="Only JPEG, PNG, and WebP") as error:
+        validate_image_bytes(b"not-an-image", Settings(_env_file=None))
+
+    assert error.value.code == "IMAGE_TYPE_NOT_ALLOWED"
+    assert error.value.status_code == 415
+
+
+def test_unsupported_gif_is_rejected() -> None:
+    with pytest.raises(AppError) as error:
+        validate_image_bytes(make_image("GIF"), Settings(_env_file=None))
+
+    assert error.value.code == "IMAGE_TYPE_NOT_ALLOWED"
+
+
+def test_oversized_image_bytes_are_rejected_before_decode() -> None:
+    settings = Settings(_env_file=None, max_upload_mb=1)
+
+    with pytest.raises(AppError) as error:
+        validate_image_bytes(b"\xff\xd8\xff" + b"0" * (1024 * 1024), settings)
+
+    assert error.value.code == "IMAGE_TOO_LARGE"
+    assert error.value.status_code == 413
+
+
+def test_corrupt_supported_signature_is_rejected() -> None:
+    with pytest.raises(AppError) as error:
+        validate_image_bytes(b"\x89PNG\r\n\x1a\ncorrupt", Settings(_env_file=None))
+
+    assert error.value.code == "INVALID_IMAGE"
+
+
+def test_image_pixel_limit_is_enforced() -> None:
+    settings = Settings(_env_file=None, max_image_pixels=64)
+
+    with pytest.raises(AppError) as error:
+        validate_image_bytes(make_image("PNG", size=(9, 9)), settings)
+
+    assert error.value.code == "IMAGE_DIMENSIONS_NOT_ALLOWED"
+
+
+def test_coordinates_must_be_a_pair() -> None:
+    with pytest.raises(ValidationError, match="provided together"):
+        valid_form(latitude=28.75)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("latitude", 91), ("latitude", -91), ("longitude", 181), ("longitude", -181)],
+)
+def test_coordinate_ranges_are_enforced(field: str, value: int) -> None:
+    values = {"latitude": 28.75, "longitude": 77.12, field: value}
+
+    with pytest.raises(ValidationError):
+        valid_form(**values)
+
+
+def test_ai_processing_consent_is_required_and_must_be_true() -> None:
+    with pytest.raises(ValidationError, match="consent_ai_processing"):
+        ReportCreateForm(description="A sufficiently detailed observation.", locality="Delhi")
+    with pytest.raises(ValidationError, match="consent_ai_processing must be true"):
+        valid_form(consent_ai_processing=False)
+
+
+def test_optional_contact_fields_are_supported_without_persistence() -> None:
+    form = valid_form(
+        landmark="Near the community gate",
+        contact_name="Resident",
+        contact_email="resident@example.test",
+        contact_phone="+91 90000 00000",
+        include_contact_in_complaint=True,
+        latitude=28.75,
+        longitude=77.12,
+    )
+
+    assert form.landmark == "Near the community gate"
+    assert form.contact_email == "resident@example.test"
+    assert form.include_contact_in_complaint is True
+
+
+class FakeUpload:
+    def __init__(self, contents: bytes) -> None:
+        self.contents = contents
+        self.closed = False
+
+    async def read(self, size: int = -1) -> bytes:
+        return self.contents[:size]
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+def test_valid_multipart_route_stops_before_persistence() -> None:
+    upload = FakeUpload(make_image("PNG"))
+
+    with pytest.raises(ReportPersistenceNotImplementedError) as error:
+        asyncio.run(
+            create_report(
+                image=upload,
+                description="Smoke-like plume visible above a roadside waste pile.",
+                locality="Bhalswa",
+                consent_ai_processing=True,
+                settings=Settings(_env_file=None),
+            )
+        )
+
+    assert error.value.code == "REPORT_PERSISTENCE_NOT_IMPLEMENTED"
+    assert upload.closed is True
+
+
+def test_reports_route_declares_multipart_form_data() -> None:
+    from app.main import create_app
+
+    openapi = create_app(Settings(_env_file=None, app_env="test")).openapi()
+
+    assert "multipart/form-data" in openapi["paths"]["/api/v1/reports"]["post"]["requestBody"]["content"]
