@@ -61,7 +61,10 @@ describe('DashboardShell Component', () => {
     );
 
     expect(
-      screen.getByText(/No Active Incident Report in this Browser/i)
+      screen.getByText(/No Active Incident Report on this Device/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nigrani AI does not track reports through citizen accounts/i)
     ).toBeInTheDocument();
 
     const newBtn = screen.getByRole('button', { name: /File New Incident Report/i });
@@ -84,7 +87,7 @@ describe('DashboardShell Component', () => {
         mime_type: 'image/jpeg',
         size_bytes: 524288,
         signed_url: 'https://storage.supabase.co/private/evidence/photo_demo.jpg?token=safe_signed',
-        signed_url_expires_at: '2026-11-08T09:30:00Z',
+        signed_url_expires_at: '2099-11-08T09:30:00Z',
       },
       events: [
         {
@@ -474,5 +477,111 @@ describe('DashboardShell Component', () => {
     });
 
     expect(await screen.findByText(/Live report record NG-2026-SESS01 retrieved/i)).toBeInTheDocument();
+  });
+
+  it('prompts with explicit warning and removes report from this device without deleting server data', async () => {
+    const mockClearSession = vi.fn();
+
+    // Store in sessionStorage
+    sessionStorage.setItem('nigrani_active_report', JSON.stringify(mockReportSession));
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={mockReportSession}
+        onClearSession={mockClearSession}
+      />
+    );
+
+    // Verify report is initially visible
+    expect(screen.getByText('NG-2026-TEST99')).toBeInTheDocument();
+
+    // Verify no misleading destructive trash button
+    expect(screen.queryByLabelText(/Clear active report session/i)).not.toBeInTheDocument();
+
+    // Verify "Remove from this device" button exists
+    const removeBtn = screen.getByRole('button', { name: /Remove from this device/i });
+    expect(removeBtn).toBeInTheDocument();
+
+    // Click "Remove from this device" to trigger confirmation
+    fireEvent.click(removeBtn);
+
+    // Verify confirmation warning text is displayed
+    expect(screen.getByText(/Remove report from this device\?/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/It does not delete your incident report or evidence from the Nigrani AI server/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your report data remains safely stored on the server/i)
+    ).toBeInTheDocument();
+
+    // Click confirm removal
+    const confirmBtn = screen.getByRole('button', { name: /Confirm Removal/i });
+    fireEvent.click(confirmBtn);
+
+    // Verify onClearSession callback was executed
+    expect(mockClearSession).toHaveBeenCalledTimes(1);
+
+    // Verify removed from sessionStorage
+    expect(sessionStorage.getItem('nigrani_active_report')).toBeNull();
+
+    // Verify removal notification banner is displayed
+    expect(
+      await screen.findByText(/Report was removed from this device/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your report data remains safely stored on the server and can be accessed at any time/i)
+    ).toBeInTheDocument();
+
+    // Verify empty state is displayed
+    expect(screen.getByText(/No Active Incident Report on this Device/i)).toBeInTheDocument();
+  });
+
+  it('allows canceling device removal without clearing session', () => {
+    const mockClearSession = vi.fn();
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={mockReportSession}
+        onClearSession={mockClearSession}
+      />
+    );
+
+    const removeBtn = screen.getByRole('button', { name: /Remove from this device/i });
+    fireEvent.click(removeBtn);
+
+    expect(screen.getByText(/Remove report from this device\?/i)).toBeInTheDocument();
+
+    const cancelBtn = screen.getByRole('button', { name: /Cancel/i });
+    fireEvent.click(cancelBtn);
+
+    // Confirmation closed, report still visible
+    expect(screen.queryByText(/Remove report from this device\?/i)).not.toBeInTheDocument();
+    expect(screen.getByText('NG-2026-TEST99')).toBeInTheDocument();
+    expect(mockClearSession).not.toHaveBeenCalled();
+  });
+
+  it('rehydrates active report from sessionStorage upon simulated refresh with zero localStorage usage', () => {
+    // Populate sessionStorage (simulating prior report creation in current session)
+    sessionStorage.setItem('nigrani_active_report', JSON.stringify(mockReportSession));
+
+    // Render component with activeSession=null to simulate fresh mount / browser refresh
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    // Verify report details rehydrated from sessionStorage
+    expect(screen.getByText('NG-2026-TEST99')).toBeInTheDocument();
+    expect(screen.getByText(/Heavy smoke plume observed rising/i)).toBeInTheDocument();
+    expect(screen.getByText(/Bhalswa Dairy, Delhi/i)).toBeInTheDocument();
+
+    // Verify strict security: localStorage must never be used
+    expect(localStorage.getItem('nigrani_active_report')).toBeNull();
+    expect(localStorage.length).toBe(0);
   });
 });

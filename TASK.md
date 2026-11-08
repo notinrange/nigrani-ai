@@ -487,6 +487,47 @@ TASK.md updated: yes
 Next exact task: M2.1 — Verify current ADK Python APIs against official docs and installed version.
 ```
 
+```text
+Date/time: 2026-11-08T16:15:00+05:30
+Agent/tool: Antigravity
+Task ID: M5.2 / Frontend Device Removal & Credential Management
+Files changed:
+  - frontend/src/components/dashboard/DashboardShell.tsx
+  - frontend/src/components/report/ReportForm.tsx
+  - frontend/src/tests/DashboardShell.test.tsx
+  - frontend/src/tests/ReportForm.test.tsx
+  - TEST_REPORT.md
+  - TASK.md
+Implementation summary:
+  - Removed misleading destructive Delete (Trash2) action from My Report tracking.
+  - Replaced with explicit "Remove from this device" action with confirmation warning explaining that local removal only clears browser session memory and does not delete report data or evidence from the server.
+  - Added device session cleared notification banner with reminder on how to access report using reference and token.
+  - Updated empty state copy to eliminate any assumption that Redux or local storage contains a multi-report list on this device.
+  - Displayed actual Reference and raw Access Token on report submission success screen (`ReportForm.tsx`).
+  - Added "Copy Credentials" action with feedback and "Download Receipt (.txt)" action generating a text file receipt.
+  - Enforced zero localStorage usage, zero credential logging, and strict session-scoping.
+  - Added test coverage for device removal confirmation/cancellation, lookup, receipt download, and simulated application refresh.
+Commands run:
+  - `cd frontend && npm run typecheck`
+  - `cd frontend && npm test -- --run`
+  - `cd frontend && npm run build`
+  - `cd backend && .venv/bin/pytest backend`
+Tests/build results:
+  - TypeScript check (`tsc -b`): 0 errors.
+  - Frontend vitest: 3 test files, 23 passed (100% pass rate).
+  - Production build: `vite build` completed in 43.41s.
+  - Backend pytest: 58 passed in 13.82s.
+Verified behavior:
+  - Report creation displays actual reference code and raw access token.
+  - "Copy Credentials" button copies credentials to clipboard and provides confirmation state.
+  - "Download Receipt" generates and downloads `.txt` receipt file with security guidance.
+  - "Remove from this device" displays warning confirmation, removes local session, and alerts that server record remains safe.
+  - Application refresh rehydrates report from `sessionStorage` with zero `localStorage` use.
+  - Backend tests unaffected and passing.
+TASK.md updated: yes
+Next exact task: M2.1 — Verify current ADK Python APIs against official docs and installed version.
+```
+
 ## 7. Changelog
 
 - 2026-11-08 v1: initial doc pack.

@@ -199,12 +199,17 @@ describe('ReportForm Component', () => {
 
     expect(screen.getByText(/Status: RECEIVED/i)).toBeInTheDocument();
     expect(screen.getByText('NG-2026-DEL101')).toBeInTheDocument();
+    expect(screen.getByText('tok_sec_999888777666')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy Credentials/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download Receipt/i })).toBeInTheDocument();
     expect(mockOnSuccess).toHaveBeenCalledTimes(1);
 
-    // Verify token was stored in sessionStorage, NOT in URL
+    // Verify token was stored in sessionStorage, NOT in URL or localStorage
     const stored = JSON.parse(sessionStorage.getItem('nigrani_active_report') || '{}');
     expect(stored.access_token).toBe('tok_sec_999888777666');
     expect(window.location.href).not.toContain('tok_sec_999888777666');
+    expect(localStorage.getItem('nigrani_active_report')).toBeNull();
+    expect(localStorage.length).toBe(0);
   });
 
   it('displays actual backend error and never shows RECEIVED when server returns an error', async () => {
@@ -307,5 +312,127 @@ describe('ReportForm Component', () => {
     expect(screen.queryByText(/Incident Report Received/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Status: RECEIVED/i)).not.toBeInTheDocument();
     expect(mockOnSuccess).not.toHaveBeenCalled();
+  });
+
+  it('copies credentials to clipboard and provides feedback', async () => {
+    const mockApiResponse = {
+      report_id: '123e4567-e89b-12d3-a456-426614174001',
+      reference: 'NG-2026-COPY01',
+      access_token: 'tok_copy_credentials_test',
+      status: 'RECEIVED',
+      created_at: '2026-11-08T10:00:00Z',
+    };
+
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => mockApiResponse,
+    } as Response);
+
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: writeTextSpy,
+      },
+    });
+
+    render(
+      <ReportForm
+        onSuccess={mockOnSuccess}
+        onNavigateToDashboard={mockOnNavigateToDashboard}
+      />
+    );
+
+    const file = new File(['test-bytes'], 'waste.jpg', { type: 'image/jpeg' });
+    const fileInput = document.getElementById('incident-photo-input') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    const descInput = screen.getByLabelText(/What did you observe\?/i);
+    fireEvent.change(descInput, {
+      target: { value: 'Illegal waste fire reported near market.' },
+    });
+
+    const localityInput = screen.getByLabelText(/Locality \/ Colony \/ Sector/i);
+    fireEvent.change(localityInput, { target: { value: 'Bhalswa' } });
+
+    const consentCheckbox = screen.getByLabelText(/AI Advisory Processing Consent/i);
+    fireEvent.click(consentCheckbox);
+
+    const submitBtn = screen.getByRole('button', { name: /Register Incident Report/i });
+    fireEvent.click(submitBtn);
+
+    expect(await screen.findByText('NG-2026-COPY01')).toBeInTheDocument();
+    expect(screen.getByText('tok_copy_credentials_test')).toBeInTheDocument();
+
+    const copyBtn = screen.getByRole('button', { name: /Copy Credentials/i });
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(writeTextSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const copiedText = writeTextSpy.mock.calls[0][0];
+    expect(copiedText).toContain('NG-2026-COPY01');
+    expect(copiedText).toContain('tok_copy_credentials_test');
+
+    expect(await screen.findByText(/Credentials Copied!/i)).toBeInTheDocument();
+  });
+
+  it('triggers download of credential receipt text file', async () => {
+    const mockApiResponse = {
+      report_id: '123e4567-e89b-12d3-a456-426614174002',
+      reference: 'NG-2026-RCPT01',
+      access_token: 'tok_receipt_download_test',
+      status: 'RECEIVED',
+      created_at: '2026-11-08T10:00:00Z',
+    };
+
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => mockApiResponse,
+    } as Response);
+
+    const linkClickSpy = vi.fn();
+    const origCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      const el = origCreateElement(tagName);
+      if (tagName === 'a') {
+        el.click = linkClickSpy;
+      }
+      return el;
+    });
+
+    render(
+      <ReportForm
+        onSuccess={mockOnSuccess}
+        onNavigateToDashboard={mockOnNavigateToDashboard}
+      />
+    );
+
+    const file = new File(['test-bytes'], 'waste.jpg', { type: 'image/jpeg' });
+    const fileInput = document.getElementById('incident-photo-input') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    const descInput = screen.getByLabelText(/What did you observe\?/i);
+    fireEvent.change(descInput, {
+      target: { value: 'Illegal waste fire reported near market.' },
+    });
+
+    const localityInput = screen.getByLabelText(/Locality \/ Colony \/ Sector/i);
+    fireEvent.change(localityInput, { target: { value: 'Bhalswa' } });
+
+    const consentCheckbox = screen.getByLabelText(/AI Advisory Processing Consent/i);
+    fireEvent.click(consentCheckbox);
+
+    const submitBtn = screen.getByRole('button', { name: /Register Incident Report/i });
+    fireEvent.click(submitBtn);
+
+    expect(await screen.findByText('NG-2026-RCPT01')).toBeInTheDocument();
+
+    const downloadBtn = screen.getByRole('button', { name: /Download Receipt/i });
+    fireEvent.click(downloadBtn);
+
+    expect(linkClickSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,7 +6,8 @@ import {
   Shield,
   PlusCircle,
   Lock,
-  Trash2,
+  LogOut,
+  AlertTriangle,
   HelpCircle,
   Sparkles,
   CheckCircle2,
@@ -39,7 +40,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   activeSession,
   onClearSession,
 }) => {
-  const currentSession = activeSession || getActiveReportSession();
+  const [removedReportId, setRemovedReportId] = useState<string | null>(null);
+
+  const rawSession = activeSession || getActiveReportSession();
+  const currentSession =
+    rawSession &&
+    (rawSession.report_id === removedReportId || rawSession.reference === removedReportId)
+      ? null
+      : rawSession;
 
   const [lookupRef, setLookupRef] = useState(currentSession?.reference || '');
   const [lookupToken, setLookupToken] = useState(currentSession?.access_token || '');
@@ -47,6 +55,8 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const [reportDetail, setReportDetail] = useState<ReportDetailResponse | null>(null);
   const [lookupSuccess, setLookupSuccess] = useState<string | null>(null);
   const [imageLoadError, setImageLoadError] = useState(false);
+  const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+  const [removalNotice, setRemovalNotice] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<{
     type: 'invalid_ref' | 'unauthorized' | 'expired' | 'network' | 'validation' | 'server';
     title: string;
@@ -55,16 +65,15 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
   // Keep lookup fields synced with active session if user has an active report
   React.useEffect(() => {
-    const session = activeSession || getActiveReportSession();
-    if (session) {
-      if (session.reference && !lookupRef) {
-        setLookupRef(session.reference);
+    if (currentSession) {
+      if (currentSession.reference && !lookupRef) {
+        setLookupRef(currentSession.reference);
       }
-      if (session.access_token && !lookupToken) {
-        setLookupToken(session.access_token);
+      if (currentSession.access_token && !lookupToken) {
+        setLookupToken(currentSession.access_token);
       }
     }
-  }, [activeSession]);
+  }, [currentSession]);
 
   const handleLookup = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -73,6 +82,8 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setLookupError(null);
     setLookupSuccess(null);
     setImageLoadError(false);
+    setShowRemoveConfirm(false);
+    setRemovalNotice(null);
 
     // Retrieve active browser session state as fallback
     const session = activeSession || getActiveReportSession();
@@ -129,6 +140,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     try {
       const detail = await fetchReportByReference(ref, token);
       setReportDetail(detail);
+      setRemovedReportId(null);
       setLookupSuccess(`Live report record ${detail.reference} retrieved successfully.`);
 
       // Persist the retrieved report into the active browser session
@@ -199,7 +211,18 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     await handleLookup();
   };
 
-  const handleClear = () => {
+  const handleConfirmRemove = () => {
+    const idToRemove =
+      reportDetail?.report_id ||
+      reportDetail?.reference ||
+      currentSession?.report_id ||
+      currentSession?.reference ||
+      activeSession?.report_id ||
+      activeSession?.reference ||
+      displayReference ||
+      'removed';
+    setRemovedReportId(idToRemove);
+    setShowRemoveConfirm(false);
     clearActiveReportSession();
     setReportDetail(null);
     setImageLoadError(false);
@@ -207,6 +230,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setLookupToken('');
     setLookupError(null);
     setLookupSuccess(null);
+    setRemovalNotice(
+      'Report was removed from this device. Your report data remains safely stored on the server and can be accessed at any time using your reference code and access token.'
+    );
     onClearSession();
   };
 
@@ -261,6 +287,18 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         </Button>
       </div>
 
+      {/* Device Removal Notification */}
+      {removalNotice && (
+        <Alert
+          type="info"
+          title="Device Session Cleared"
+          onDismiss={() => setRemovalNotice(null)}
+          className="text-xs"
+        >
+          <p>{removalNotice}</p>
+        </Alert>
+      )}
+
       {/* ACTIVE REPORT CARD OR EMPTY STATE */}
       {hasReportToDisplay ? (
         <div className="space-y-6">
@@ -276,23 +314,67 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="success" size="md">
                   Status: {displayStatus}
                 </Badge>
                 {reportDetail && (
                   <Badge variant="info" size="sm">Live Backend Data</Badge>
                 )}
-                <button
-                  onClick={handleClear}
-                  title="Clear active session from this browser"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 transition-colors"
-                  aria-label="Clear active report session"
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowRemoveConfirm(true)}
+                  leftIcon={<LogOut className="w-3.5 h-3.5 text-slate-500" />}
+                  className="text-xs text-slate-600 hover:text-slate-800 border-slate-300"
                 >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                  Remove from this device
+                </Button>
               </div>
             </div>
+
+            {/* Inline Confirmation for Device Removal */}
+            {showRemoveConfirm && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/95 p-4 sm:p-5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="text-xs space-y-1.5">
+                    <h4 className="font-semibold text-amber-900 text-sm">
+                      Remove report from this device?
+                    </h4>
+                    <p className="text-amber-800 leading-relaxed">
+                      This action clears your active incident session from this browser memory only.
+                      <strong> It does not delete your incident report or evidence from the Nigrani AI server.</strong>
+                    </p>
+                    <p className="text-amber-700 text-[11px] leading-relaxed">
+                      Your report data remains safely stored on the server. To view or track this report again on this or another device,
+                      use the Look Up tool below with your Report Reference (<code>{displayReference}</code>) and secret Access Token.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 pt-1">
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={handleConfirmRemove}
+                    className="text-xs"
+                  >
+                    Confirm Removal
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setShowRemoveConfirm(false)}
+                    className="text-xs"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {/* Incident Details Summary Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -549,12 +631,12 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
             <FileText className="w-6 h-6" />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <h3 className="text-lg font-semibold text-slate-900">
-              No Active Incident Report in this Browser
+              No Active Incident Report on this Device
             </h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              If you recently submitted a report, it will show here. You can also file a new report or look up an existing report below using your reference and access token.
+            <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+              Nigrani AI does not track reports through citizen accounts or maintain a multi-report list on this device. Each incident report is private and can be retrieved at any time using its unique Report Reference and Access Token.
             </p>
           </div>
           <Button

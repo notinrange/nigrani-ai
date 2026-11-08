@@ -311,3 +311,43 @@ npm run build
   5. Loading state during in-flight lookup (disabled inputs + spinner).
   6. Automatic access token retrieval from active browser session state.
   7. Expired signed image URL detection and refresh flow.
+
+## 11. Frontend Device Removal & Credential Management Addendum — 2026-11-08
+
+### Scope
+
+Addressed frontend report removal, state retention clarity, credential management, and receipt actions:
+1. Removed misleading destructive Delete action (`Trash2` icon/button).
+2. Renamed local report clearance to "Remove from this device".
+3. Added explicit confirmation explaining that local removal only clears browser session memory and does **not** delete incident reports or evidence from the Nigrani AI server.
+4. Integrated "My Report" tracking with live `GET /api/v1/reports/lookup/{reference}` and `X-Report-Access-Token`.
+5. Removed any assumption that Redux or client storage maintains a multi-report list on the device; updated empty state to clarify that reports are private and retrieved individually with reference + token.
+6. Displayed actual Reference and raw Access Token on report intake success screen (`ReportForm.tsx`).
+7. Added "Copy Credentials" action with feedback and "Download Receipt (.txt)" action generating a text receipt containing reference, access token, and security warnings.
+8. Enforced zero `localStorage` usage, zero credential logging (`console.log`), and strict session-scoping.
+9. Added tests covering device removal confirmation/cancellation, lookup, receipt download, and simulated application refresh.
+
+### Tests executed
+
+```bash
+cd frontend
+npm run typecheck
+npm test -- --run
+npm run build
+cd ../backend && .venv/bin/pytest backend
+```
+
+### Results
+
+- TypeScript check (`tsc -b`): PASS (0 errors).
+- Vitest: PASS — 3 test files, 23 tests passed (100% pass rate).
+- Production build (`vite build`): PASS — 1,593 modules transformed, bundle generated in `frontend/dist/` in 43.41s.
+- Backend pytest: PASS — 58 passed in 13.82s.
+- Verified test cases:
+  1. Display of actual Reference and raw Access Token upon report creation.
+  2. Copy credentials action copying formatted credentials and displaying "Credentials Copied!" feedback.
+  3. Download credential receipt action generating a `.txt` receipt file with security guidance.
+  4. Device removal flow displaying warning notice that server-side data is retained.
+  5. Cancellation of device removal preserving active session.
+  6. Application refresh rehydrating active report from `sessionStorage` with zero `localStorage` usage.
+  7. Report lookup after device removal retrieving backend record via reference and token.
