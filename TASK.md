@@ -65,7 +65,8 @@ Acceptance: frontend runs, backend health responds, Supabase migration applied a
 - [x] M1.3 Codex: generate one-time report access token, store strong hash only. Raw token is returned only in the creation response and is never included in the database record.
 - [x] M1.4 Antigravity: mobile report form, image preview, description, locality, optional pin and consent.
 - [x] M1.5 Antigravity: connect report form to API and success/error states.
-- [ ] M1.6 Codex: get-own-report endpoint requiring report access token; no public global list.
+- [x] M1.6 Codex: get-own-report endpoint requiring report access token; no public global list. Implemented `GET /api/v1/reports/{report_id}` with header-only token verification, expiry checks, safe response fields, short-lived private evidence URLs, event timeline, generic unauthorized errors and process-local failed-attempt throttling.
+- [x] M1.7 Codex: idempotent report creation using optional validated `Idempotency-Key`; database uniqueness, same-payload replay without token replay, same-key conflict handling, concurrent request safety, and failed-attempt recovery.
 
 Acceptance: safe demo photo uploaded; metadata stored; no public evidence URL; only token holder reads report.
 
@@ -138,6 +139,10 @@ Acceptance: demo URLs work; no secret in frontend; no persistent Render disk ass
 | Social accounts | Optional owner action | Create own brand accounts with 2FA |
 | Deployment | Not started | After local E2E passes |
 
+M1.6 note: live Supabase retrieval, signed URL generation and private-bucket behavior remain owner-environment verification items; automated tests use mocked repository/storage adapters.
+
+M1.7 note: migration `supabase/migrations/0002_report_idempotency.sql` must be run by the owner after `0001_init.sql`; live migration execution was not performed by automated tests.
+
 ## 6. Session handoff log
 
 Append after every work session:
@@ -178,6 +183,84 @@ Blockers/assumptions:
 TASK.md updated: yes
 Next exact task: M1.2 (Codex private Supabase Storage upload & metadata persistence) or M0.6 (verify local backend/frontend start together)
 ```
+
+Date/time: 2026-11-08T06:10:49Z
+Agent/tool: Codex
+Task ID: M1.6
+Files changed:
+  - API_CONTRACT.md
+  - backend/.env.example
+  - backend/app/api/deps.py
+  - backend/app/api/routes/reports.py
+  - backend/app/core/errors.py
+  - backend/app/core/settings.py
+  - backend/app/core/throttle.py
+  - backend/app/main.py
+  - backend/app/repositories/reports.py
+  - backend/app/schemas/report.py
+  - backend/app/services/report_access.py
+  - backend/app/storage/evidence.py
+  - backend/tests/test_report_access.py
+  - TASK.md
+  - TEST_REPORT.md
+Implementation summary:
+  - Added `GET /api/v1/reports/{report_id}` with `X-Report-Access-Token` header-only authorization.
+  - Verifies the stored token hash with constant-time comparison and derives expiry from the existing report timestamp plus configured TTL; no migration was required.
+  - Returns safe report metadata, coordinates, status, short-lived signed evidence URL metadata and safe report events without storage paths, token hashes or contacts.
+  - Added generic unauthorized handling for missing, invalid, expired, malformed and unknown report references, plus process-local failed-access throttling.
+  - Added Supabase repository reads and private Storage signed URL generation using the official SDK adapter.
+Commands run:
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q` (from `backend`)
+  - `git diff --check`
+Tests/build results:
+  - Backend pytest: 42 passed in 7.70s.
+  - Diff whitespace check: passed.
+  - M1.6 focused tests cover authorization, expiry, throttling, private evidence access, header-only transport and response leakage.
+Blockers/assumptions:
+  - Live Supabase report retrieval and signed URL generation were not executed in this environment; mocked adapters were used for unit tests.
+  - Failed-access throttling is process-local and must be replaced or supplemented with shared infrastructure before multi-instance public deployment.
+  - Frontend dashboard wiring is intentionally outside M1.6.
+TASK.md updated: yes
+Next exact task: M2.1 (verify current ADK Python APIs against official docs and installed version), after owner confirms live private retrieval.
+
+Date/time: 2026-11-08T06:21:17Z
+Agent/tool: Codex
+Task ID: M1.7
+Files changed:
+  - API_CONTRACT.md
+  - DATA_MODEL.md
+  - TASK.md
+  - TEST_REPORT.md
+  - backend/app/api/routes/reports.py
+  - backend/app/core/errors.py
+  - backend/app/core/idempotency.py
+  - backend/app/main.py
+  - backend/app/repositories/reports.py
+  - backend/app/schemas/report.py
+  - backend/app/services/report_persistence.py
+  - backend/tests/test_idempotency.py
+  - backend/tests/test_supabase.py
+  - supabase/migrations/0002_report_idempotency.sql
+Implementation summary:
+  - Added optional validated `Idempotency-Key` header support to report creation.
+  - Stores only SHA-256 idempotency-key and payload fingerprints; the payload hash covers validated fields and exact image bytes.
+  - Added database uniqueness migration and race handling for concurrent inserts.
+  - Same-key/same-payload retries replay safe report metadata with `access_token: null`; same-key/different-payload requests return 409.
+  - Preserved one-time raw access-token behavior and cleanup of losing/failed uploads.
+Commands run:
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q` (from `backend`)
+  - `AI_PROVIDER=mock .venv/bin/python -c 'from app.main import app; openapi = app.openapi(); print(openapi["paths"]["/api/v1/reports"]["post"].get("parameters"))'` (OpenAPI/import verification)
+  - `git diff --check`
+Tests/build results:
+  - Backend pytest: 52 passed.
+  - OpenAPI confirms `Idempotency-Key` is a POST header.
+  - Diff whitespace check passed.
+Blockers/assumptions:
+  - `0002_report_idempotency.sql` still requires owner execution in Supabase.
+  - The header is optional for backward compatibility; requests without it do not receive idempotency guarantees.
+  - Live concurrent behavior against Supabase was not run; database uniqueness plus mocked race tests verify the design.
+TASK.md updated: yes
+Next exact task: M2.1 (verify current ADK Python APIs against official docs and installed version).
 
 Date/time: 2026-11-08T04:41:49Z
 Agent/tool: Codex

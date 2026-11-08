@@ -74,6 +74,66 @@ class DuplicateReportError(AppError):
         )
 
 
+class InvalidIdempotencyKeyError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="INVALID_IDEMPOTENCY_KEY",
+            message="The Idempotency-Key header has an invalid format.",
+            status_code=400,
+        )
+
+
+class IdempotencyConflictError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="IDEMPOTENCY_KEY_REUSED",
+            message="This Idempotency-Key was already used with a different report payload.",
+            status_code=409,
+        )
+
+
+class IdempotencyKeyDatabaseConflict(Exception):
+    """Internal signal for the database uniqueness race on an idempotency key."""
+
+
+class ReportAccessTokenRequiredError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="REPORT_ACCESS_TOKEN_REQUIRED",
+            message="A report access token is required.",
+            status_code=401,
+        )
+
+
+class ReportAccessDeniedError(AppError):
+    """Deliberately generic authorization failure for report retrieval."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            code="REPORT_ACCESS_DENIED",
+            message="Report access could not be authorized.",
+            status_code=404,
+        )
+
+
+class ReportRetrievalError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="REPORT_RETRIEVAL_FAILED",
+            message="The incident report could not be retrieved.",
+            status_code=503,
+        )
+
+
+class ReportEvidenceUnavailableError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="REPORT_EVIDENCE_UNAVAILABLE",
+            message="Incident evidence is temporarily unavailable.",
+            status_code=503,
+        )
+
+
 def request_id_for(request: Request) -> str:
     return getattr(request.state, "request_id", "unknown")
 

@@ -54,12 +54,44 @@ class ReportCreateForm(BaseModel):
 
 
 class ReportCreateResponse(BaseModel):
-    """The one-time report creation response returned after both writes succeed."""
+    """Creation response; replayed responses never repeat the raw access token."""
 
     model_config = ConfigDict(extra="forbid")
 
     report_id: UUID
     reference: str
-    access_token: str
+    access_token: str | None
     status: Literal["RECEIVED"]
     created_at: datetime
+    replayed: bool = False
+
+
+class ReportEvidenceResponse(BaseModel):
+    mime_type: Literal["image/jpeg", "image/png", "image/webp"]
+    size_bytes: int = Field(gt=0)
+    signed_url: str
+    signed_url_expires_at: datetime
+
+
+class ReportEventResponse(BaseModel):
+    id: UUID
+    event_type: str
+    channel: str | None = None
+    message: str | None = None
+    created_at: datetime
+
+
+class ReportDetailResponse(BaseModel):
+    """Safe resident-facing report data; internal paths and token hashes are omitted."""
+
+    report_id: UUID
+    reference: str
+    description: str
+    locality: str
+    landmark: str | None = None
+    latitude: FiniteFloat | None = None
+    longitude: FiniteFloat | None = None
+    submitted_at: datetime
+    status: str
+    evidence: ReportEvidenceResponse
+    events: list[ReportEventResponse]

@@ -2,7 +2,7 @@
 
 from supabase import Client
 
-from app.core.errors import EvidenceUploadError
+from app.core.errors import EvidenceUploadError, ReportEvidenceUnavailableError
 
 
 class SupabaseEvidenceStorage:
@@ -32,3 +32,18 @@ class SupabaseEvidenceStorage:
         except Exception as exc:
             # Cleanup is best effort; callers must preserve the original failure.
             raise EvidenceUploadError() from exc
+
+    def create_signed_url(self, object_path: str, expires_in: int) -> str:
+        """Create a short-lived URL for an already-authorized private object."""
+
+        try:
+            response = self._client.storage.from_(self._bucket_name).create_signed_url(
+                object_path, expires_in
+            )
+            signed_url = response.get("signedURL") or response.get("signedUrl")
+            if not isinstance(signed_url, str) or not signed_url:
+                raise ValueError("signed URL missing")
+            return signed_url
+        except Exception as exc:
+            # Never expose SDK messages, object paths, URLs or headers to callers.
+            raise ReportEvidenceUnavailableError() from exc

@@ -17,6 +17,8 @@
 | `id` | uuid PK | server-generated |
 | `reference` | text unique | human-friendly `NG-YYYY-xxxxxx` |
 | `access_token_hash` | text | hash of one-time returned report access token; never store raw token |
+| `idempotency_key_hash` | text nullable unique | hash of optional client idempotency key; never store the raw key |
+| `idempotency_payload_hash` | text nullable | hash of canonical validated multipart fields and exact image bytes |
 | `status` | text | `RECEIVED`, `ANALYSIS_PENDING`, `ANALYSIS_READY`, `NEEDS_REVIEW`, `DRAFT_READY`, `CLOSED` |
 | `category` | text nullable | resident-confirmed category |
 | `user_description` | text | original resident observation |
@@ -100,5 +102,11 @@ Codex must generate `supabase/migrations/0001_init.sql` with:
 - RLS enabled on all app tables.
 - No permissive public policies.
 - Private Storage bucket setup or clear dashboard instructions.
+
+M1.7 adds `supabase/migrations/0002_report_idempotency.sql`. It adds the two
+nullable hash columns and a database uniqueness constraint on
+`reports.idempotency_key_hash`; no raw idempotency key or raw access token is
+stored. The paired hash check ensures a key cannot exist without its payload
+fingerprint.
 
 The owner runs this SQL in Supabase SQL Editor. Codex must not claim the migration ran unless the owner confirms success or a real database connection verifies it.

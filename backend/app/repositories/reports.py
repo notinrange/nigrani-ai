@@ -4,7 +4,12 @@ from typing import Any
 
 from supabase import Client
 
-from app.core.errors import DuplicateReportError, ReportPersistenceError
+from app.core.errors import (
+    DuplicateReportError,
+    IdempotencyKeyDatabaseConflict,
+    ReportPersistenceError,
+    ReportRetrievalError,
+)
 
 
 class SupabaseReportRepository:
@@ -23,6 +28,12 @@ class SupabaseReportRepository:
             )
         except Exception as exc:
             if getattr(exc, "code", None) == "23505":
+                error_text = " ".join(
+                    str(getattr(exc, field, ""))
+                    for field in ("message", "details", "hint")
+                ).lower()
+                if "idempotency_key_hash" in error_text:
+                    raise IdempotencyKeyDatabaseConflict() from exc
                 raise DuplicateReportError() from exc
             # Do not expose PostgREST messages, SQL details or PII.
             raise ReportPersistenceError() from exc
@@ -38,3 +49,68 @@ class SupabaseReportRepository:
         if not isinstance(row, dict):
             raise ReportPersistenceError()
         return row
+
+    def find_by_idempotency_key_hash(self, key_hash: str) -> dict[str, Any] | None:
+        try:
+            response = (
+                self._client.table("reports")
+                .select("id, reference, status, created_at, idempotency_payload_hash")
+                .eq("idempotency_key_hash", key_hash)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportPersistenceError() from exc
+
+        data = response.data
+        if not isinstance(data, list) or not data:
+            return None
+        row = data[0]
+        if not isinstance(row, dict):
+            raise ReportPersistenceError()
+        return row
+
+    def get_by_id(self, report_id: str) -> dict[str, Any] | None:
+        """Load internal report fields needed for token authorization and display."""
+
+        try:
+            response = (
+                self._client.table("reports")
+                .select(
+                    "id, reference, access_token_hash, status, user_description, "
+                    "locality, landmark, latitude, longitude, image_storage_key, "
+                    "image_mime_type, image_size_bytes, created_at"
+                )
+                .eq("id", report_id)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+
+        data = response.data
+        if not isinstance(data, list) or not data:
+            return None
+        row = data[0]
+        if not isinstance(row, dict):
+            raise ReportRetrievalError()
+        return row
+
+    def list_events(self, report_id: str) -> list[dict[str, Any]]:
+        """Return only the safe event fields used by the resident timeline."""
+
+        try:
+            response = (
+                self._client.table("report_events")
+                .select("id, event_type, channel, message_safe, created_at")
+                .eq("report_id", report_id)
+                .order("created_at", desc=False)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+
+        data = response.data
+        if not isinstance(data, list):
+            raise ReportRetrievalError()
+        return [row for row in data if isinstance(row, dict)]

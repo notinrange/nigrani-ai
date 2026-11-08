@@ -4,7 +4,12 @@ from datetime import datetime, timezone
 from secrets import choice
 from uuid import UUID, uuid4
 
-from app.core.errors import DuplicateReportError, ReportPersistenceError
+from app.core.errors import (
+    DuplicateReportError,
+    IdempotencyConflictError,
+    IdempotencyKeyDatabaseConflict,
+    ReportPersistenceError,
+)
 from app.core.tokens import generate_report_access_token, hash_report_access_token
 from app.repositories.reports import SupabaseReportRepository
 from app.schemas.report import ReportCreateForm, ReportCreateResponse
@@ -39,8 +44,18 @@ def persist_report(
     image: ValidatedImage,
     repository: SupabaseReportRepository,
     storage: SupabaseEvidenceStorage,
+    idempotency_key_hash: str | None = None,
+    payload_hash: str | None = None,
 ) -> ReportCreateResponse:
-    """Upload evidence, then insert metadata, deleting evidence on DB failure."""
+    """Persist once per key, cleaning up evidence on every failed insert."""
+
+    if (idempotency_key_hash is None) != (payload_hash is None):
+        raise ReportPersistenceError()
+
+    if idempotency_key_hash is not None and payload_hash is not None:
+        existing = repository.find_by_idempotency_key_hash(idempotency_key_hash)
+        if existing is not None:
+            return _replay_or_conflict(existing, payload_hash)
 
     report_id = uuid4()
     object_path = _storage_path(report_id, image)
@@ -67,21 +82,25 @@ def persist_report(
         "contact_phone": form.contact_phone,
         "include_contact_in_complaint": form.include_contact_in_complaint,
         "consent_ai_processing_at": datetime.now(timezone.utc).isoformat(),
+        "idempotency_key_hash": idempotency_key_hash,
+        "idempotency_payload_hash": payload_hash,
     }
 
     try:
         persisted = repository.insert(record)
+    except IdempotencyKeyDatabaseConflict:
+        _cleanup_storage(storage, object_path)
+        if idempotency_key_hash is None or payload_hash is None:
+            raise ReportPersistenceError()
+        existing = repository.find_by_idempotency_key_hash(idempotency_key_hash)
+        if existing is None:
+            raise ReportPersistenceError()
+        return _replay_or_conflict(existing, payload_hash)
     except (DuplicateReportError, ReportPersistenceError):
-        try:
-            storage.delete(object_path)
-        except Exception:
-            pass
+        _cleanup_storage(storage, object_path)
         raise
     except Exception as exc:
-        try:
-            storage.delete(object_path)
-        except Exception:
-            pass
+        _cleanup_storage(storage, object_path)
         raise ReportPersistenceError() from exc
 
     try:
@@ -91,8 +110,34 @@ def persist_report(
             access_token=access_token,
             status=persisted["status"],
             created_at=persisted["created_at"],
+            replayed=False,
         )
     except Exception as exc:
         # A successful DB insert cannot be rolled back through the current SDK
         # abstraction; keep this failure generic and never return a false success.
+        raise ReportPersistenceError() from exc
+
+
+def _cleanup_storage(storage: SupabaseEvidenceStorage, object_path: str) -> None:
+    try:
+        storage.delete(object_path)
+    except Exception:
+        pass
+
+
+def _replay_or_conflict(
+    existing: dict[str, object], payload_hash: str
+) -> ReportCreateResponse:
+    if existing.get("idempotency_payload_hash") != payload_hash:
+        raise IdempotencyConflictError()
+    try:
+        return ReportCreateResponse(
+            report_id=existing["id"],
+            reference=existing["reference"],
+            access_token=None,
+            status=existing["status"],
+            created_at=existing["created_at"],
+            replayed=True,
+        )
+    except Exception as exc:
         raise ReportPersistenceError() from exc

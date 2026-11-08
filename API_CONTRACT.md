@@ -17,6 +17,21 @@ Returns app status and dependency readiness. Do not expose secret values or inte
 
 ## `POST /api/v1/reports`
 
+The optional `Idempotency-Key` request header makes retries safe. When supplied,
+it must be 16–128 characters matching `^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$`.
+The backend stores only hashes of the key and the canonical validated payload.
+The payload fingerprint includes all multipart fields and the exact image bytes.
+
+- Same key and same payload: no duplicate is created. The response identifies the
+  original report with `replayed: true` and `access_token: null`; the original
+  raw token is never regenerated or replayed.
+- Same key and different payload: `409` with `IDEMPOTENCY_KEY_REUSED`.
+- Database uniqueness is authoritative under concurrent requests. A losing
+  upload is deleted before the request is replayed or rejected.
+- If the original creation response was lost, the client must retain the original
+  access token to use report-specific endpoints; the idempotency key cannot
+  recover a raw token.
+
 Multipart fields:
 - `image` required
 - `description` required (10–2000 chars)
@@ -35,15 +50,52 @@ Response:
   "reference": "NG-2026-ABC123",
   "access_token": "one-time-high-entropy-token",
   "status": "RECEIVED",
-  "created_at": "2026-11-08T10:00:00Z"
+  "created_at": "2026-11-08T10:00:00Z",
+  "replayed": false
 }
 ```
 
 Frontend stores access token only in session-scoped storage or secure in-memory state; never put it in URL. Backend stores only a strong hash.
 
+An idempotent replay returns the same shape with `replayed: true` and
+`access_token: null`.
+
 ## `GET /api/v1/reports/{report_id}`
 
-Requires `X-Report-Access-Token`. Returns report information safe for that report owner. Contact details must be omitted unless specifically requested and authorised.
+Requires the report's one-time access token in the `X-Report-Access-Token` request header. The token is never accepted in a query parameter. The backend compares it with the stored hash and rejects it after the configured token lifetime (30 days by default). Repeated failed attempts are throttled per process.
+
+The endpoint returns only safe report information and a short-lived signed URL for the private evidence object. The URL is generated only after authorization and is not a public image URL. Internal storage paths, token hashes and contact details are never returned.
+
+```json
+{
+  "report_id": "uuid",
+  "reference": "NG-2026-ABC123",
+  "description": "A large accumulation of garbage is visible near the roadside.",
+  "locality": "Bhalswa Dairy, North West Delhi",
+  "landmark": "Near the local market",
+  "latitude": 28.76237,
+  "longitude": 77.1673,
+  "submitted_at": "2026-11-08T10:00:00Z",
+  "status": "RECEIVED",
+  "evidence": {
+    "mime_type": "image/png",
+    "size_bytes": 245678,
+    "signed_url": "https://project.supabase.co/storage/v1/object/sign/incident-evidence/...",
+    "signed_url_expires_at": "2026-11-08T10:05:00Z"
+  },
+  "events": [
+    {
+      "id": "uuid",
+      "event_type": "REPORT_RECEIVED",
+      "channel": "SYSTEM",
+      "message": "Report received.",
+      "created_at": "2026-11-08T10:00:00Z"
+    }
+  ]
+}
+```
+
+Missing tokens return `401` with `REPORT_ACCESS_TOKEN_REQUIRED`. Invalid, expired, malformed or unknown report references use the same generic `404` `REPORT_ACCESS_DENIED` response so unauthorized callers cannot distinguish report existence. Storage or database availability failures return a safe `503` error envelope.
 
 ## `POST /api/v1/reports/{report_id}/analyze`
 

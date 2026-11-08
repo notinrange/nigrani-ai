@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import pytest
 from postgrest import APIError
 
-from app.core.errors import DuplicateReportError
+from app.core.errors import DuplicateReportError, IdempotencyKeyDatabaseConflict
 from app.core.settings import Settings
 from app.core.supabase import SupabaseClientProvider
 from app.repositories.reports import SupabaseReportRepository
@@ -69,3 +69,17 @@ def test_report_repository_maps_unique_conflict_to_duplicate_error() -> None:
 
     with pytest.raises(DuplicateReportError):
         SupabaseReportRepository(fake_client).insert({"reference": "NG-2026-ABC123"})
+
+
+def test_report_repository_identifies_idempotency_unique_conflict() -> None:
+    fake_client = Mock()
+    fake_client.table.return_value.insert.return_value.select.return_value.execute.side_effect = APIError(
+        {
+            "code": "23505",
+            "message": "duplicate key",
+            "details": 'Key (idempotency_key_hash) already exists in reports_idempotency_key_hash_unique',
+        }
+    )
+
+    with pytest.raises(IdempotencyKeyDatabaseConflict):
+        SupabaseReportRepository(fake_client).insert({"idempotency_key_hash": "hash"})

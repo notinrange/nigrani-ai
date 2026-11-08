@@ -41,6 +41,10 @@ class Settings(BaseSettings):
 
     max_upload_mb: PositiveInt = 8
     max_image_pixels: PositiveInt = 20_000_000
+    report_access_token_ttl_days: PositiveInt = 30
+    report_access_failure_max_attempts: PositiveInt = 5
+    report_access_failure_window_seconds: PositiveInt = 60
+    report_evidence_signed_url_ttl_seconds: PositiveInt = 300
     cors_origins: list[str] = Field(default_factory=list)
 
     @field_validator("cors_origins", mode="before")

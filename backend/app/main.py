@@ -8,6 +8,7 @@ from app.api.routes.reports import router as reports_router
 from app.core.errors import install_exception_handlers, new_request_id
 from app.core.settings import Settings, get_settings
 from app.core.supabase import SupabaseClientProvider
+from app.core.throttle import ReportAccessThrottle
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -22,6 +23,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved_settings
     app.state.supabase_provider = SupabaseClientProvider(resolved_settings)
+    app.state.report_access_throttle = ReportAccessThrottle(
+        max_failures=resolved_settings.report_access_failure_max_attempts,
+        window_seconds=resolved_settings.report_access_failure_window_seconds,
+    )
 
     if resolved_settings.cors_origins:
         app.add_middleware(
@@ -29,7 +34,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_origins=resolved_settings.cors_origins,
             allow_credentials=False,
             allow_methods=["GET", "POST"],
-            allow_headers=["Accept", "Content-Type", "X-Report-Access-Token"],
+            allow_headers=[
+                "Accept",
+                "Content-Type",
+                "Idempotency-Key",
+                "X-Report-Access-Token",
+            ],
         )
 
     @app.middleware("http")

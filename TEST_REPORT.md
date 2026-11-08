@@ -167,3 +167,77 @@ The implementation contains an `isSubmitting` guard, but the current frontend te
 ## Code changes made during this audit
 
 No application code was changed. `TEST_REPORT.md` was added and `TASK.md` was updated with these verified results.
+
+## 7. M1.6 retrieval addendum — 2026-11-08
+
+The previously documented missing report-retrieval endpoint is now implemented and verified with focused unit tests. This addendum supersedes the M1.6 gap statements above; the earlier findings remain as the historical QA baseline.
+
+### Tests executed
+
+From `backend`:
+
+```bash
+AI_PROVIDER=mock .venv/bin/python -m pytest -q
+git diff --check
+```
+
+### Results
+
+- Backend pytest: PASS — 42 tests passed in 7.70s.
+- Diff whitespace check: PASS.
+- Authorized report retrieval: PASS.
+- Wrong token, wrong report ID, malformed ID and expired token rejection: PASS.
+- Missing-token rejection and repeated-failure throttling: PASS.
+- Header-only token declaration with no query-token parameter: PASS.
+- Private signed evidence URL issued only after authorization: PASS.
+- Response leakage checks for token hash, storage path and contact data: PASS.
+
+### M1.6 implementation notes
+
+- `GET /api/v1/reports/{report_id}` accepts only `X-Report-Access-Token`.
+- Invalid, expired, malformed and unknown report access attempts use a generic denial response.
+- Evidence remains in the private bucket; the response contains only a short-lived signed URL and expiry timestamp.
+- Token expiry is derived from `created_at` and `REPORT_ACCESS_TOKEN_TTL_DAYS`; no schema change was needed.
+- Failed-access throttling is process-local and is not sufficient as the only control for a multi-instance public deployment.
+
+### Remaining blockers
+
+- Live Supabase retrieval and signed URL generation still require owner-environment verification against the already-applied migration and private `incident-evidence` bucket.
+- Frontend report-detail/dashboard integration is outside M1.6.
+
+## 8. M1.7 idempotency addendum — 2026-11-08
+
+### Tests executed
+
+From `backend`:
+
+```bash
+AI_PROVIDER=mock .venv/bin/python -m pytest -q
+AI_PROVIDER=mock .venv/bin/python -c 'from app.main import app; ...'
+git diff --check
+```
+
+### Results
+
+- Backend pytest: PASS — 52 tests passed.
+- Application import and OpenAPI inspection: PASS.
+- Diff whitespace check: PASS.
+- Idempotency-key format validation: PASS.
+- Same-key/same-payload retry without duplicate: PASS.
+- Same-key/different-payload conflict: PASS.
+- Storage and database failure recovery: PASS.
+- Concurrent same-key requests create one database record: PASS.
+- Database-level conflict mapping: PASS.
+- Raw access token is not stored or replayed on idempotent retry: PASS.
+
+### Security and migration notes
+
+- `Idempotency-Key` is optional for backward compatibility and is accepted only on `POST /api/v1/reports`.
+- Only SHA-256 hashes of the idempotency key and payload are persisted.
+- The original raw report access token remains returned once only; replay responses contain `access_token: null`.
+- Migration required: `supabase/migrations/0002_report_idempotency.sql`.
+
+### Remaining blockers
+
+- The owner must run `0002_report_idempotency.sql` in Supabase after `0001_init.sql`.
+- Live Supabase concurrency and migration verification were not performed in automated tests.
