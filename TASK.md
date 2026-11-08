@@ -514,8 +514,8 @@ Commands run:
   - `cd backend && .venv/bin/pytest backend`
 Tests/build results:
   - TypeScript check (`tsc -b`): 0 errors.
-  - Frontend vitest: 3 test files, 23 passed (100% pass rate).
-  - Production build: `vite build` completed in 43.41s.
+  - Frontend vitest: 3 test files, 24 passed (100% pass rate).
+  - Production build: `vite build` completed in 44.37s.
   - Backend pytest: 58 passed in 13.82s.
 Verified behavior:
   - Report creation displays actual reference code and raw access token.

@@ -340,8 +340,8 @@ cd ../backend && .venv/bin/pytest backend
 ### Results
 
 - TypeScript check (`tsc -b`): PASS (0 errors).
-- Vitest: PASS — 3 test files, 23 tests passed (100% pass rate).
-- Production build (`vite build`): PASS — 1,593 modules transformed, bundle generated in `frontend/dist/` in 43.41s.
+- Vitest: PASS — 3 test files, 24 tests passed (100% pass rate).
+- Production build (`vite build`): PASS — 1,593 modules transformed, bundle generated in `frontend/dist/` in 44.37s.
 - Backend pytest: PASS — 58 passed in 13.82s.
 - Verified test cases:
   1. Display of actual Reference and raw Access Token upon report creation.

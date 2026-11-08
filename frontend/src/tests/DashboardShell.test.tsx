@@ -584,4 +584,77 @@ describe('DashboardShell Component', () => {
     expect(localStorage.getItem('nigrani_active_report')).toBeNull();
     expect(localStorage.length).toBe(0);
   });
+
+  it('retrieves live report from backend using reference and token after device removal', async () => {
+    const mockDetailResponse: ReportDetailResponse = {
+      report_id: 'rep_after_removal_01',
+      reference: 'NG-2026-AFTR01',
+      description: 'Illegal waste fire re-verified from server after device clearance.',
+      locality: 'Bawana Industrial Area Sector 2',
+      landmark: 'Near Electrical Substation',
+      latitude: 28.791,
+      longitude: 77.052,
+      submitted_at: '2026-11-08T09:15:00Z',
+      status: 'RECEIVED',
+      evidence: {
+        mime_type: 'image/png',
+        size_bytes: 345678,
+        signed_url: 'https://storage.supabase.co/private/evidence/after_remove.png',
+        signed_url_expires_at: '2099-01-01T00:00:00Z',
+      },
+      events: [
+        {
+          id: 'ev_after_01',
+          event_type: 'REPORT_RECEIVED',
+          channel: 'SYSTEM',
+          message: 'Report received.',
+          created_at: '2026-11-08T09:15:00Z',
+        },
+      ],
+    };
+
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => mockDetailResponse,
+    } as Response);
+
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={null}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    // Empty state is rendered
+    expect(screen.getByText(/No Active Incident Report on this Device/i)).toBeInTheDocument();
+
+    // Look up using reference and token
+    const refInput = screen.getByLabelText(/Report Reference/i);
+    const tokenInput = screen.getByLabelText(/Access Token/i);
+    fireEvent.change(refInput, { target: { value: 'NG-2026-AFTR01' } });
+    fireEvent.change(tokenInput, { target: { value: 'tok_after_removal_valid' } });
+
+    const lookupBtn = screen.getByRole('button', { name: /Look Up Report/i });
+    fireEvent.click(lookupBtn);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+    expect(calledUrl).toContain('/reports/lookup/NG-2026-AFTR01');
+    expect(calledInit?.headers).toEqual({
+      Accept: 'application/json',
+      'X-Report-Access-Token': 'tok_after_removal_valid',
+    });
+
+    // Displays retrieved live report details
+    expect(await screen.findByText('NG-2026-AFTR01')).toBeInTheDocument();
+    expect(screen.getByText(/Bawana Industrial Area Sector 2/i)).toBeInTheDocument();
+    expect(screen.getByText(/Near Electrical Substation/i)).toBeInTheDocument();
+    expect(screen.getByText(/GPS: 28.791, 77.052/i)).toBeInTheDocument();
+    expect(screen.getByText(/Illegal waste fire re-verified/i)).toBeInTheDocument();
+  });
 });
