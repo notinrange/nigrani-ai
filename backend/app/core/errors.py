@@ -47,12 +47,30 @@ class SupabaseConnectionError(AppError):
         )
 
 
-class ReportPersistenceNotImplementedError(AppError):
+class EvidenceUploadError(AppError):
     def __init__(self) -> None:
         super().__init__(
-            code="REPORT_PERSISTENCE_NOT_IMPLEMENTED",
-            message="Report validation is available; persistence will be added in M1.2.",
-            status_code=501,
+            code="EVIDENCE_UPLOAD_FAILED",
+            message="Incident evidence could not be stored.",
+            status_code=503,
+        )
+
+
+class ReportPersistenceError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="REPORT_PERSISTENCE_FAILED",
+            message="The incident report could not be saved.",
+            status_code=503,
+        )
+
+
+class DuplicateReportError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="DUPLICATE_REPORT",
+            message="This incident report could not be created because it conflicts with an existing report.",
+            status_code=409,
         )
 
 

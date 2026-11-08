@@ -1,0 +1,169 @@
+# Nigrani AI QA Audit Report
+
+Date: 2026-11-08
+
+## Scope
+
+This audit covers the currently implemented FastAPI report intake/persistence flow and the React/Vite report form. Gemini, ADK, Jev, government submission, social publishing and database schema changes were not added or tested.
+
+## 1. Tests executed
+
+### Backend
+
+Commands:
+
+```bash
+cd backend
+./.venv/bin/python -m pytest -q
+AI_PROVIDER=mock .venv/bin/python - <<'PY'
+from app.main import app
+paths = app.openapi()["paths"]
+print("report_post=", "post" in paths["/api/v1/reports"])
+print("report_get_endpoint=", "/api/v1/reports/{report_id}" in paths)
+PY
+AI_PROVIDER=mock timeout 5 .venv/bin/uvicorn app.main:app --port 8004
+```
+
+Results:
+
+- `31 passed` in `19.98s` for the full backend suite.
+- FastAPI import/OpenAPI check: `report_post=True`; `report_get_endpoint=False`.
+- Uvicorn remained running until the five-second verification timeout; no startup traceback occurred.
+
+Covered backend behavior:
+
+- Report creation through the multipart route with mocked Supabase client.
+- JPEG, PNG and WebP acceptance.
+- File-size and pixel-count limits.
+- Corrupt image rejection.
+- Spoofed/invalid image signature rejection.
+- Missing or false AI-processing consent.
+- Storage upload failure.
+- Database persistence failure.
+- Storage cleanup after database failure.
+- Unique conflict/duplicate persistence failure.
+- Opaque storage paths and overwrite prevention.
+- Cryptographic token generation, correct-token hash verification and wrong-token rejection at helper level.
+- Raw access token absent from the persistence record.
+
+### Frontend
+
+Commands:
+
+```bash
+cd frontend
+npm run typecheck
+npm test
+npm run build
+npm run dev -- --host 127.0.0.1
+```
+
+Results:
+
+- TypeScript check: passed with exit code 0.
+- Vitest: 3 files, 10 tests passed.
+- Production build: passed; Vite transformed 1,593 modules and generated the production bundle.
+- Vite startup: sandboxed attempt was blocked by `EPERM` on port 5173. An approved outside-sandbox retry started successfully on port 5174 because port 5173 was already in use.
+
+Frontend behavior inspected:
+
+- Required image, description, locality and AI-consent validation.
+- 10–2000 character description validation.
+- Optional landmark, coordinates and contact fields.
+- JPEG/PNG/WebP and 8 MB client-side upload guardrails.
+- Multipart field names and `POST /api/v1/reports` request construction.
+- Loading state and disabled submit button while the request is pending.
+- Server-error and network-error states without displaying a false `RECEIVED` result.
+- Duplicate-submit guard via `isSubmitting`.
+- Mobile-first responsive classes and existing 390px mobile/desktop screenshots.
+
+## 2. Pass/fail results
+
+| Area | Result | Evidence |
+|---|---|---|
+| Backend pytest | PASS | 31 tests passed |
+| Multipart report creation | PASS | Route and mocked Supabase persistence tests |
+| JPEG/PNG/WebP | PASS | Parameterized backend tests |
+| Size/pixel limits | PASS | Backend validation tests |
+| Corrupt/spoofed files | PASS | Signature and decode tests |
+| Missing consent | PASS | Schema validation tests |
+| Storage failure handling | PASS | Mocked adapter/service tests |
+| Database persistence failure | PASS | Mocked repository tests |
+| Cleanup after DB failure | PASS | Uploaded object deletion asserted |
+| Access-token hash helper | PASS | Correct and wrong token checks |
+| Report access endpoint | NOT AVAILABLE | M1.6 endpoint does not exist |
+| Wrong token/report ID API tests | BLOCKED | No report retrieval endpoint exists |
+| TypeScript | PASS | `npm run typecheck` |
+| Frontend component tests | PASS | 10 tests passed |
+| Frontend production build | PASS | `npm run build` |
+| Frontend dev startup | PASS WITH ENVIRONMENT NOTE | Started on port 5174 after 5173 was occupied |
+| Mobile visual review | PASS | Existing report/landing mobile screenshots inspected |
+
+## 3. Bugs and gaps discovered
+
+### High priority: report access control is not implemented
+
+`API_CONTRACT.md` requires:
+
+```text
+GET /api/v1/reports/{report_id}
+X-Report-Access-Token: <token>
+```
+
+The FastAPI application currently exposes only `POST /api/v1/reports`. Therefore:
+
+- A resident cannot retrieve a persisted report through the backend.
+- Wrong-token rejection cannot be tested at HTTP level.
+- Wrong-report-ID rejection cannot be tested at HTTP level.
+- The dashboard remains session-only and does not verify the token against Supabase.
+
+This is the explicitly tracked M1.6 gap, not an unannounced endpoint change.
+
+### Medium priority: no idempotency key
+
+The current API contract has no idempotency-key field. Retrying the same client submission can create another report. Random report references, UUID-scoped object paths and `upsert=false` prevent accidental object overwrites, but they do not deduplicate identical retries.
+
+### Test coverage gap: frontend duplicate-submit behavior
+
+The implementation contains an `isSubmitting` guard, but the current frontend test suite does not have a dedicated assertion that two rapid submits produce one network request. This should be added before treating the frontend integration as fully regression-covered.
+
+## 4. Security audit
+
+### Passed checks
+
+- No Supabase browser client exists in frontend source.
+- No Supabase secret, Gemini key or Jev key was found in frontend source or the generated `frontend/dist` bundle.
+- No tracked real `.env`, private key or certificate file was found.
+- Supabase secret configuration is backend-only through `SecretStr` settings.
+- The migration sets `incident-evidence` to private, enables RLS on application tables and creates no public storage policies.
+- Storage paths use UUIDs and do not use the original file name.
+- No public image URL is generated.
+- Raw report access tokens are stored only in session-scoped frontend storage and are not placed in URLs.
+- Backend error handlers do not expose SDK, database, URL or secret details.
+- No backend logging of images, tokens, contact fields or exact coordinates was found.
+- CORS uses configured origins and allows the required `GET`/`POST` methods; the local example is `http://localhost:5173`.
+
+### Remaining security concerns
+
+- Report-token authorization is not available until M1.6.
+- Public deployment still needs rate limiting/abuse controls, retention/deletion handling and production-origin CORS configuration.
+- The private bucket state was inspected in migration source but not independently verified through a live storage operation during this audit.
+
+## 5. Recommended fixes
+
+1. Implement M1.6: token-authenticated `GET /api/v1/reports/{report_id}` with safe wrong-token and wrong-ID responses.
+2. Add a dedicated frontend duplicate-submit test.
+3. Decide and document an idempotency strategy before public use; do not add a new request field without updating `API_CONTRACT.md` and documenting the schema reason.
+4. Run one safe demo upload against the owner-confirmed Supabase project and verify the object is private and the database row contains only the opaque storage key and token hash.
+5. Add rate limiting or equivalent abuse protection before public deployment.
+
+## 6. Remaining blockers
+
+- M1.6 report retrieval and token authorization are not implemented.
+- Wrong-token and wrong-report-ID API tests remain blocked by the missing endpoint.
+- Live Supabase Storage/database persistence was not exercised in this automated audit; mocked adapters were used as required for unit tests.
+- Port 5173 was occupied during frontend startup verification; Vite successfully selected port 5174.
+
+## Code changes made during this audit
+
+No application code was changed. `TEST_REPORT.md` was added and `TASK.md` was updated with these verified results.

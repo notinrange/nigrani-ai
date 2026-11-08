@@ -95,6 +95,8 @@ export const ReportForm: React.FC<ReportFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return; // Prevent duplicate submissions
+
     setSubmitError(null);
 
     if (!validate()) {
@@ -112,6 +114,8 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'An unexpected error occurred while submitting.';
       setSubmitError(msg);
+      setSubmittedReport(null); // Network/HTTP failures must never show RECEIVED
+      window.scrollTo({ top: 120, behavior: 'smooth' });
     } finally {
       setIsSubmitting(false);
     }
@@ -320,8 +324,8 @@ export const ReportForm: React.FC<ReportFormProps> = ({
 
       {submitError && (
         <Alert
-          type="error"
-          title="Submission Failed"
+          type={submitError.includes('passed validation') ? 'info' : 'error'}
+          title={submitError.includes('passed validation') ? 'Validation Passed' : 'Submission Failed'}
           onDismiss={() => setSubmitError(null)}
           className="mb-6"
         >

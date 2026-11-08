@@ -2,7 +2,7 @@
  * API client for Nigrani AI frontend
  * Adheres strictly to API_CONTRACT.md
  * Never calls Supabase or Gemini directly.
- * Uses mock data by default for offline/testable frontend development.
+ * All operations go through the FastAPI backend at /api/v1.
  */
 
 import { CreateReportFormData, CreateReportResponse, StoredReportSession } from '../types/report';
@@ -46,130 +46,130 @@ export function clearActiveReportSession(): void {
 }
 
 /**
- * Generate a mock reference code adhering to format NG-YYYY-XXXXXX
- */
-function generateMockReference(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let rand = '';
-  for (let i = 0; i < 6; i++) {
-    rand += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return `NG-2026-${rand}`;
-}
-
-/**
- * Generate mock access token
- */
-function generateMockAccessToken(): string {
-  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  let token = 'tok_';
-  for (let i = 0; i < 32; i++) {
-    token += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return token;
-}
-
-/**
- * Submit incident report
- * Supports mock simulation and real backend API
+ * Submit incident report to FastAPI backend (POST /api/v1/reports)
+ * Uses multipart/form-data with actual image file and report fields.
+ * Never fabricates mock success responses.
  */
 export async function submitReport(
-  data: CreateReportFormData,
-  options?: { forceMock?: boolean }
+  data: CreateReportFormData
 ): Promise<CreateReportResponse> {
-  const useMock = options?.forceMock ?? (import.meta.env.VITE_USE_MOCK !== 'false');
-
-  if (useMock) {
-    // Simulate network delay for realistic UI states
-    await new Promise((resolve) => setTimeout(resolve, 800));
-
-    // Basic client-side validation
-    if (!data.image) {
-      throw new Error('An evidence photograph is required.');
-    }
-    if (!data.description || data.description.trim().length < 10) {
-      throw new Error('Description must be at least 10 characters.');
-    }
-    if (data.description.length > 2000) {
-      throw new Error('Description must not exceed 2000 characters.');
-    }
-    if (!data.locality || data.locality.trim().length === 0) {
-      throw new Error('Locality is required.');
-    }
-    if (!data.consent_ai_processing) {
-      throw new Error('AI processing consent is required to proceed.');
-    }
-
-    const mockResponse: CreateReportResponse = {
-      report_id: `rep_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-      reference: generateMockReference(),
-      access_token: generateMockAccessToken(),
-      status: 'RECEIVED',
-      created_at: new Date().toISOString(),
-    };
-
-    // Store in active session
-    let imagePreviewUrl: string | undefined;
-    try {
-      imagePreviewUrl = URL.createObjectURL(data.image);
-    } catch {
-      // ignore
-    }
-
-    const session: StoredReportSession = {
-      report_id: mockResponse.report_id,
-      reference: mockResponse.reference,
-      access_token: mockResponse.access_token,
-      status: mockResponse.status,
-      created_at: mockResponse.created_at,
-      locality: data.locality.trim(),
-      landmark: data.landmark.trim() || undefined,
-      description: data.description.trim(),
-      has_coordinates: data.latitude !== null && data.longitude !== null,
-      latitude: data.latitude ?? undefined,
-      longitude: data.longitude ?? undefined,
-      include_contact_in_complaint: data.include_contact_in_complaint,
-      image_preview_url: imagePreviewUrl,
-    };
-    saveActiveReportSession(session);
-
-    return mockResponse;
+  // Client-side guard rails before network dispatch
+  if (!data.image) {
+    throw new Error('An evidence photograph is required.');
+  }
+  const desc = data.description.trim();
+  if (!desc || desc.length < 10) {
+    throw new Error('Description must be at least 10 characters.');
+  }
+  if (desc.length > 2000) {
+    throw new Error('Description must not exceed 2000 characters.');
+  }
+  const locality = data.locality.trim();
+  if (!locality) {
+    throw new Error('Locality is required.');
+  }
+  if (!data.consent_ai_processing) {
+    throw new Error('AI processing consent is required to proceed.');
   }
 
-  // Real backend submission according to API_CONTRACT.md
+  // Construct standard multipart/form-data payload per API_CONTRACT.md
   const formData = new FormData();
-  if (data.image) {
-    formData.append('image', data.image);
-  }
-  formData.append('description', data.description);
-  formData.append('locality', data.locality);
-  if (data.landmark) formData.append('landmark', data.landmark);
-  if (data.latitude !== null) formData.append('latitude', data.latitude.toString());
-  if (data.longitude !== null) formData.append('longitude', data.longitude.toString());
-  if (data.contact_name) formData.append('contact_name', data.contact_name);
-  if (data.contact_email) formData.append('contact_email', data.contact_email);
-  if (data.contact_phone) formData.append('contact_phone', data.contact_phone);
-  formData.append('include_contact_in_complaint', String(data.include_contact_in_complaint));
-  formData.append('consent_ai_processing', String(data.consent_ai_processing));
+  formData.append('image', data.image);
+  formData.append('description', desc);
+  formData.append('locality', locality);
 
-  const response = await fetch(`${API_BASE_URL}/reports`, {
-    method: 'POST',
-    body: formData,
-  });
+  if (data.landmark && data.landmark.trim()) {
+    formData.append('landmark', data.landmark.trim());
+  }
+
+  if (
+    data.latitude !== null &&
+    data.latitude !== undefined &&
+    data.longitude !== null &&
+    data.longitude !== undefined
+  ) {
+    formData.append('latitude', data.latitude.toString());
+    formData.append('longitude', data.longitude.toString());
+  }
+
+  if (data.contact_name && data.contact_name.trim()) {
+    formData.append('contact_name', data.contact_name.trim());
+  }
+  if (data.contact_email && data.contact_email.trim()) {
+    formData.append('contact_email', data.contact_email.trim());
+  }
+  if (data.contact_phone && data.contact_phone.trim()) {
+    formData.append('contact_phone', data.contact_phone.trim());
+  }
+
+  formData.append('include_contact_in_complaint', String(data.include_contact_in_complaint));
+  formData.append('consent_ai_processing', 'true');
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/reports`, {
+      method: 'POST',
+      body: formData,
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new Error(`Unable to connect to Nigrani AI backend service: ${errorMsg}`);
+  }
 
   if (!response.ok) {
-    let errorMessage = 'Failed to submit incident report';
+    let errorMessage = `Server error (${response.status})`;
     try {
       const errJson = await response.json();
-      if (errJson?.error?.message) {
+      if (
+        errJson?.error?.code === 'REPORT_PERSISTENCE_NOT_IMPLEMENTED' ||
+        errJson?.error?.message?.includes('Report validation is available')
+      ) {
+        errorMessage =
+          'Your incident details passed validation, but the report has not yet been saved. Please try again later.';
+      } else if (errJson?.error?.message) {
         errorMessage = errJson.error.message;
+      } else if (errJson?.detail) {
+        errorMessage =
+          typeof errJson.detail === 'string'
+            ? errJson.detail
+            : Array.isArray(errJson.detail)
+            ? errJson.detail.map((d: { msg?: string }) => d.msg || JSON.stringify(d)).join(', ')
+            : JSON.stringify(errJson.detail);
       }
     } catch {
-      // fallback
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
     }
     throw new Error(errorMessage);
   }
 
   const result: CreateReportResponse = await response.json();
+
+  // Store in active session upon genuine HTTP success
+  let imagePreviewUrl: string | undefined;
+  try {
+    imagePreviewUrl = URL.createObjectURL(data.image);
+  } catch {
+    // ignore
+  }
+
+  const session: StoredReportSession = {
+    report_id: result.report_id,
+    reference: result.reference,
+    access_token: result.access_token,
+    status: result.status,
+    created_at: result.created_at,
+    locality: locality,
+    landmark: data.landmark ? data.landmark.trim() : undefined,
+    description: desc,
+    has_coordinates: data.latitude !== null && data.longitude !== null,
+    latitude: data.latitude ?? undefined,
+    longitude: data.longitude ?? undefined,
+    include_contact_in_complaint: data.include_contact_in_complaint,
+    image_preview_url: imagePreviewUrl,
+  };
+  saveActiveReportSession(session);
+
   return result;
 }

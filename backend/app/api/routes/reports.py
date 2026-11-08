@@ -1,14 +1,17 @@
-"""Validation-only report intake route for M1.1."""
+"""Report intake and private persistence route."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 
-from app.api.deps import get_app_settings
-from app.core.errors import ReportPersistenceNotImplementedError
+from app.api.deps import get_app_settings, get_supabase_provider
 from app.core.settings import Settings
-from app.schemas.report import ReportCreateForm
+from app.core.supabase import SupabaseClientProvider
+from app.repositories.reports import SupabaseReportRepository
+from app.schemas.report import ReportCreateForm, ReportCreateResponse
 from app.services.image_validation import validate_image_bytes
+from app.services.report_persistence import persist_report
+from app.storage.evidence import SupabaseEvidenceStorage
 
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -16,12 +19,9 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 @router.post(
     "",
-    status_code=501,
-    summary="Validate a report intake request",
-    description=(
-        "M1.1 validates the multipart request only. It does not persist metadata or evidence; "
-        "persistence is intentionally deferred to M1.2."
-    ),
+    response_model=ReportCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a private incident report",
 )
 async def create_report(
     image: Annotated[UploadFile, File(...)],
@@ -36,7 +36,8 @@ async def create_report(
     contact_phone: Annotated[str | None, Form()] = None,
     include_contact_in_complaint: Annotated[bool, Form()] = False,
     settings: Settings = Depends(get_app_settings),
-) -> None:
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+) -> ReportCreateResponse:
     form = ReportCreateForm(
         description=description,
         locality=locality,
@@ -55,7 +56,15 @@ async def create_report(
         contents = await image.read(max_bytes + 1)
     finally:
         await image.close()
-    validate_image_bytes(contents, settings)
+    validated_image = validate_image_bytes(contents, settings)
 
-    # The valid request deliberately stops here: M1.2 owns storage and persistence.
-    raise ReportPersistenceNotImplementedError()
+    client = supabase_provider.get_client()
+    repository = SupabaseReportRepository(client)
+    storage = SupabaseEvidenceStorage(client, settings.supabase_evidence_bucket)
+    return persist_report(
+        form=form,
+        contents=contents,
+        image=validated_image,
+        repository=repository,
+        storage=storage,
+    )

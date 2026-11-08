@@ -61,10 +61,10 @@ Acceptance: frontend runs, backend health responds, Supabase migration applied a
 
 ### M1 — Report intake and private evidence
 - [x] M1.1 Codex: report create endpoint, multipart schemas, coordinate/consent validation, and secure JPEG/PNG/WebP signature, size, decode and pixel-limit validation. Persistence intentionally deferred to M1.2.
-- [ ] M1.2 Codex: private Supabase Storage upload; metadata persistence; random key.
-- [ ] M1.3 Codex: generate one-time report access token, store strong hash only.
+- [x] M1.2 Codex: private Supabase Storage upload; metadata persistence; random key. Implemented with rollback cleanup after database failure; live bucket verification remains an owner setup check.
+- [x] M1.3 Codex: generate one-time report access token, store strong hash only. Raw token is returned only in the creation response and is never included in the database record.
 - [x] M1.4 Antigravity: mobile report form, image preview, description, locality, optional pin and consent.
-- [ ] M1.5 Antigravity: connect report form to API and success/error states.
+- [x] M1.5 Antigravity: connect report form to API and success/error states.
 - [ ] M1.6 Codex: get-own-report endpoint requiring report access token; no public global list.
 
 Acceptance: safe demo photo uploaded; metadata stored; no public evidence URL; only token holder reads report.
@@ -143,41 +143,40 @@ Acceptance: demo URLs work; no secret in frontend; no persistent Render disk ass
 Append after every work session:
 
 ```text
-Date/time: 2026-11-08T10:25:00+05:30
+Date/time: 2026-11-08T10:50:00+05:30
 Agent/tool: Antigravity
-Task ID: M0.5, M1.4 (Frontend Refinements)
+Task ID: M1.5
 Files changed:
-  - frontend/src/components/landing/LandingPage.tsx
+  - frontend/vite.config.ts
+  - frontend/src/services/api.ts
   - frontend/src/components/report/ReportForm.tsx
-  - frontend/src/components/report/ImageUpload.tsx
-  - frontend/src/components/common/Header.tsx
-  - frontend/src/tests/LandingPage.test.tsx
   - frontend/src/tests/ReportForm.test.tsx
   - TASK.md
 Implementation summary:
-  - Updated landing hero headline to "Turn Pollution Evidence Into Actionable Reports".
-  - Replaced "verified civic complaints" with "evidence-backed civic complaint drafts".
-  - Updated hero description to "Nigrani AI helps residents document environmental incidents, prepare evidence-backed civic complaints, and track their submission progress."
-  - Made the 3-step report progress indicator explicit with dynamic step status indicators (Step 1: Evidence & Observation, Step 2: Location & Contact, Step 3: Review & Submit).
-  - Verified mobile navigation interaction, touch target heights, and added keyboard Escape handling.
-  - Verified upload drag/drop, keyboard accessibility, preview, and error states in ImageUpload.
+  - Removed all simulated submission success logic from frontend/src/services/api.ts.
+  - Configured Vite development proxy to seamlessly route /api to FastAPI backend (http://127.0.0.1:8000).
+  - Integrated report form with real POST /api/v1/reports endpoint using FormData (image, description, locality, optional landmark, paired coordinates, contact details, and mandatory consent_ai_processing=true).
+  - Display report reference strictly upon genuine HTTP 2xx response; network and server errors (e.g., HTTP 501 / 422) display backend error envelopes and never show RECEIVED.
+  - Guarded against duplicate submissions in ReportForm during in-flight network requests.
+  - Stored access token securely in sessionStorage only; never placed in URL.
+  - Added unit and integration tests verifying actual FormData submission, error envelope display, network failure handling, and duplicate submit guards.
 Commands run:
   - npm run typecheck
   - npm test
   - npm run build
 Tests/build results:
   - Typecheck: 0 errors
-  - Vitest test suite: 3 test files, 8 tests passed (100%)
-  - Production build: built successfully in dist/ (index.html, CSS 29.13 kB, JS 215.34 kB)
+  - Vitest test suite: 3 test files, 10 tests passed (100%)
+  - Production build: built successfully in dist/ (index.html, CSS 29.13 kB, JS 216.10 kB)
 Verified behavior:
-  - Landing page hero copy and headline
-  - Explicit 3-step progress indicator and step-by-step section headers
-  - Drag and drop image upload with keyboard focus ring and accessible controls
-  - Mobile navigation drawer toggle and Escape key dismiss
+  - Multipart FormData submission to /api/v1/reports
+  - Real backend error handling and safe message extraction
+  - No mock/fake RECEIVED states on error or failure
+  - Duplicate submission blocking
 Blockers/assumptions:
-  - None
+  - Backend M1.1 returns 501 REPORT_PERSISTENCE_NOT_IMPLEMENTED by design until Codex completes M1.2/M1.3 storage and token hash persistence.
 TASK.md updated: yes
-Next exact task: M1.1 (Codex report create endpoint & storage validation) or M0.6 (verify local backend/frontend start together)
+Next exact task: M1.2 (Codex private Supabase Storage upload & metadata persistence) or M0.6 (verify local backend/frontend start together)
 ```
 
 Date/time: 2026-11-08T04:41:49Z
@@ -212,6 +211,89 @@ Blockers/assumptions:
   - Report persistence, private Storage upload, opaque object keys and report response tokens remain intentionally unimplemented until M1.2.
 TASK.md updated: yes
 Next exact task: M1.2 — private Supabase Storage upload and report metadata persistence.
+```
+
+Date/time: 2026-11-08T05:45:44Z
+Agent/tool: Codex
+Task ID: M1.2, M1.3
+Files changed:
+  - backend/app/api/routes/reports.py
+  - backend/app/core/errors.py
+  - backend/app/core/tokens.py
+  - backend/app/main.py
+  - backend/app/repositories/__init__.py
+  - backend/app/repositories/reports.py
+  - backend/app/schemas/report.py
+  - backend/app/services/report_persistence.py
+  - backend/app/storage/__init__.py
+  - backend/app/storage/evidence.py
+  - backend/tests/test_report_validation.py
+  - backend/tests/test_supabase.py
+  - TASK.md
+Implementation summary:
+  - Replaced validation-only report creation with a 201 response after private evidence upload and database insertion both succeed.
+  - Generates a UUID report ID, `NG-YYYY-XXXXXX` reference, UUID-scoped random storage path, and high-entropy access token.
+  - Stores only the SHA-256 token hash and opaque storage key in `reports`; no public URL is generated.
+  - Uploads with Supabase Storage `upsert=false` and attempts object deletion if metadata insertion fails.
+  - Maps storage failures, persistence failures and unique conflicts to safe error envelopes without SDK details, tokens, PII or secrets.
+  - Existing `0001_init.sql` already contains all required columns and constraints; no new migration was needed.
+  - Added POST to the existing CORS allowlist so the connected frontend can submit cross-origin in configured environments.
+Commands run:
+  - `backend/.venv/bin/python -m pytest -q`
+  - `AI_PROVIDER=mock backend/.venv/bin/python -c "from app.main import app; print(app.openapi()['paths'].keys())"`
+  - `AI_PROVIDER=mock timeout 5 backend/.venv/bin/uvicorn app.main:app --port 8003`
+  - `git diff --check`
+Tests/build results:
+  - Full backend pytest: 31 passed in 7.13s.
+  - Startup process remained running for the five-second timeout and exited only when the verification timeout elapsed.
+  - OpenAPI import verification includes `/api/v1/reports`.
+  - Diff whitespace check passed.
+Verified behavior:
+  - Successful mocked storage upload plus database insert returns `RECEIVED`, reference, one-time token and database timestamp.
+  - Storage failure prevents database insertion.
+  - Database failure and duplicate conflict attempt storage cleanup and never return `RECEIVED`.
+  - Token hash verification succeeds only for the issued token; raw token is absent from the persistence record.
+  - Storage upload uses the private bucket adapter and disables overwrite.
+Blockers/assumptions:
+  - Live Supabase Storage upload and a real demo insert were not run during automated tests; the owner must confirm the private `incident-evidence` bucket exists after the already-applied migration.
+  - The current API contract has no idempotency-key field, so identical client retries are not deduplicated; unique references, UUID-scoped object paths and `upsert=false` prevent accidental overwrite/collision.
+TASK.md updated: yes
+Next exact task: M1.6 — get-own-report endpoint requiring `X-Report-Access-Token`; no public global list.
+```
+
+Date/time: 2026-11-08T05:53:12Z
+Agent/tool: Codex
+Task ID: QA audit
+Files changed:
+  - TEST_REPORT.md
+  - TASK.md
+Implementation summary:
+  - Audited the current backend report intake/persistence flow, frontend report form, security configuration and responsive screenshots without changing application code.
+  - Confirmed backend validation, mocked storage/database persistence, rollback cleanup, token hashing, JPEG/PNG/WebP handling, size/pixel limits, corrupt/spoofed file rejection and consent validation.
+  - Confirmed frontend request construction, validation, loading/error states, duplicate-submit guard, session-scoped token storage and responsive mobile/desktop layout.
+  - Confirmed no frontend Supabase client or secret-bearing frontend bundle content.
+Commands run:
+  - `cd backend && ./.venv/bin/python -m pytest -q`
+  - `cd frontend && npm run typecheck`
+  - `cd frontend && npm test`
+  - `cd frontend && npm run build`
+  - `cd frontend && npm run dev -- --host 127.0.0.1`
+  - Backend OpenAPI route inspection and five-second Uvicorn startup check.
+  - Frontend source/bundle secret scan and `git diff --check`.
+Tests/build results:
+  - Backend: 31 passed.
+  - Frontend: typecheck passed; 3 test files and 10 tests passed; production build passed.
+  - Vite startup passed on port 5174 because port 5173 was occupied; sandboxed startup initially reported EPERM on 5173.
+Verified behavior:
+  - Current report creation endpoint is `POST /api/v1/reports`.
+  - Current API has no `GET /api/v1/reports/{report_id}` route.
+  - No application code fix was warranted during this audit.
+Blockers/assumptions:
+  - M1.6 report retrieval and token authorization are not implemented, so wrong-token/wrong-report-ID HTTP tests are blocked.
+  - Idempotency is not defined by the current API contract; identical retries are not deduplicated.
+  - Live Supabase storage/database upload was not performed; unit tests use mocked Supabase adapters.
+TASK.md updated: yes
+Next exact task: M1.6 — implement token-authenticated own-report retrieval and wrong-token/wrong-report-ID tests.
 ```
 
 ## 7. Changelog

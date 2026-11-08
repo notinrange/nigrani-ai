@@ -1,8 +1,11 @@
-"""Request schemas for the validation-only report intake stage."""
+"""Request and response schemas for report intake."""
 
+from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
+from typing_extensions import Literal
 
 
 def _required_text(value: str, field_name: str) -> str:
@@ -48,3 +51,15 @@ class ReportCreateForm(BaseModel):
         if not self.consent_ai_processing:
             raise ValueError("consent_ai_processing must be true")
         return self
+
+
+class ReportCreateResponse(BaseModel):
+    """The one-time report creation response returned after both writes succeed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    report_id: UUID
+    reference: str
+    access_token: str
+    status: Literal["RECEIVED"]
+    created_at: datetime

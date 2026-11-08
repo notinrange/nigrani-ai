@@ -14,7 +14,7 @@ describe('ReportForm Component', () => {
     window.scrollTo = vi.fn();
   });
 
-  it('renders all report form fields properly', () => {
+  it('renders all report form fields properly with 3-step progress indicator', () => {
     render(
       <ReportForm
         onSuccess={mockOnSuccess}
@@ -54,7 +54,9 @@ describe('ReportForm Component', () => {
     expect(screen.getByRole('button', { name: /Register Incident Report/i })).toBeInTheDocument();
   });
 
-  it('validates required fields on empty submit', async () => {
+  it('validates required fields on empty submit without making an API request', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch');
+
     render(
       <ReportForm
         onSuccess={mockOnSuccess}
@@ -70,9 +72,12 @@ describe('ReportForm Component', () => {
     expect(await screen.findByText(/Locality or sector is required/i)).toBeInTheDocument();
     expect(await screen.findByText(/AI processing consent is required to proceed/i)).toBeInTheDocument();
     expect(mockOnSuccess).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('enforces description minimum character count of 10 characters', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch');
+
     render(
       <ReportForm
         onSuccess={mockOnSuccess}
@@ -87,6 +92,7 @@ describe('ReportForm Component', () => {
     fireEvent.click(submitBtn);
 
     expect(await screen.findByText(/Description is too short \(9\/10 chars minimum\)/i)).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('toggles contact info section and ensures include_contact toggle is unchecked by default', () => {
@@ -113,7 +119,21 @@ describe('ReportForm Component', () => {
     expect(includeContactToggle.checked).toBe(false);
   });
 
-  it('successfully submits valid mock report and displays reference code', async () => {
+  it('submits actual FormData to backend and displays reference on HTTP success', async () => {
+    const mockApiResponse = {
+      report_id: '123e4567-e89b-12d3-a456-426614174000',
+      reference: 'NG-2026-DEL101',
+      access_token: 'tok_sec_999888777666',
+      status: 'RECEIVED',
+      created_at: '2026-11-08T10:00:00Z',
+    };
+
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => mockApiResponse,
+    } as Response);
+
     render(
       <ReportForm
         onSuccess={mockOnSuccess}
@@ -121,25 +141,27 @@ describe('ReportForm Component', () => {
       />
     );
 
-    // Create a mock file
-    const file = new File(['mock-image-binary-data'], 'test-smoke.jpg', {
+    // 1. Photo file
+    const file = new File(['binary-photo-content'], 'smoke_incident.jpg', {
       type: 'image/jpeg',
     });
-
     const fileInput = document.getElementById('incident-photo-input') as HTMLInputElement;
     fireEvent.change(fileInput, { target: { files: [file] } });
 
-    // Fill description
+    // 2. Description
     const descInput = screen.getByLabelText(/What did you observe\?/i);
     fireEvent.change(descInput, {
-      target: { value: 'Large dark plume of smoke rising from a waste heap in Bhalswa.' },
+      target: { value: 'Thick smoke plume rising from plastic waste pile in Bhalswa.' },
     });
 
-    // Fill locality
+    // 3. Locality & Landmark
     const localityInput = screen.getByLabelText(/Locality \/ Colony \/ Sector/i);
     fireEvent.change(localityInput, { target: { value: 'Bhalswa Dairy, North West Delhi' } });
 
-    // Check AI consent
+    const landmarkInput = screen.getByLabelText(/Nearby Landmark/i);
+    fireEvent.change(landmarkInput, { target: { value: 'Near Primary School' } });
+
+    // 4. AI consent
     const consentCheckbox = screen.getByLabelText(/AI Advisory Processing Consent/i);
     fireEvent.click(consentCheckbox);
 
@@ -147,19 +169,143 @@ describe('ReportForm Component', () => {
     const submitBtn = screen.getByRole('button', { name: /Register Incident Report/i });
     fireEvent.click(submitBtn);
 
-    // Expect loading state
+    // Verify loading state
     expect(screen.getByText(/Registering Incident Report.../i)).toBeInTheDocument();
 
-    // Wait for submission confirmation
-    await waitFor(
-      () => {
-        expect(screen.getByText(/Incident Report Received/i)).toBeInTheDocument();
-      },
-      { timeout: 3000 }
+    // Verify fetch was called with FormData to /reports
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+    expect(calledUrl).toMatch(/\/reports$/);
+    expect(calledInit?.method).toBe('POST');
+    expect(calledInit?.body).toBeInstanceOf(FormData);
+
+    const submittedFormData = calledInit?.body as FormData;
+    expect(submittedFormData.get('image')).toBe(file);
+    expect(submittedFormData.get('description')).toBe(
+      'Thick smoke plume rising from plastic waste pile in Bhalswa.'
     );
+    expect(submittedFormData.get('locality')).toBe('Bhalswa Dairy, North West Delhi');
+    expect(submittedFormData.get('landmark')).toBe('Near Primary School');
+    expect(submittedFormData.get('consent_ai_processing')).toBe('true');
+    expect(submittedFormData.get('include_contact_in_complaint')).toBe('false');
+
+    // Wait for success confirmation screen
+    await waitFor(() => {
+      expect(screen.getByText(/Incident Report Received/i)).toBeInTheDocument();
+    });
 
     expect(screen.getByText(/Status: RECEIVED/i)).toBeInTheDocument();
-    expect(screen.getByText(/NG-2026-/i)).toBeInTheDocument();
+    expect(screen.getByText('NG-2026-DEL101')).toBeInTheDocument();
     expect(mockOnSuccess).toHaveBeenCalledTimes(1);
+
+    // Verify token was stored in sessionStorage, NOT in URL
+    const stored = JSON.parse(sessionStorage.getItem('nigrani_active_report') || '{}');
+    expect(stored.access_token).toBe('tok_sec_999888777666');
+    expect(window.location.href).not.toContain('tok_sec_999888777666');
+  });
+
+  it('displays actual backend error and never shows RECEIVED when server returns an error', async () => {
+    const backendErrorResponse = {
+      error: {
+        code: 'REPORT_PERSISTENCE_NOT_IMPLEMENTED',
+        message: 'Report validation is available; persistence will be added in M1.2.',
+        request_id: 'req_xyz_123',
+      },
+    };
+
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 501,
+      json: async () => backendErrorResponse,
+    } as Response);
+
+    render(
+      <ReportForm
+        onSuccess={mockOnSuccess}
+        onNavigateToDashboard={mockOnNavigateToDashboard}
+      />
+    );
+
+    const file = new File(['test-bytes'], 'waste.jpg', { type: 'image/jpeg' });
+    const fileInput = document.getElementById('incident-photo-input') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    const descInput = screen.getByLabelText(/What did you observe\?/i);
+    fireEvent.change(descInput, {
+      target: { value: 'Observed illegal burning behind municipal dumpster.' },
+    });
+
+    const localityInput = screen.getByLabelText(/Locality \/ Colony \/ Sector/i);
+    fireEvent.change(localityInput, { target: { value: 'Bhalswa' } });
+
+    const consentCheckbox = screen.getByLabelText(/AI Advisory Processing Consent/i);
+    fireEvent.click(consentCheckbox);
+
+    const submitBtn = screen.getByRole('button', { name: /Register Incident Report/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    // Should display the user-facing validation passed notification
+    expect(
+      await screen.findByText(
+        'Your incident details passed validation, but the report has not yet been saved. Please try again later.'
+      )
+    ).toBeInTheDocument();
+
+    // MUST NEVER SHOW RECEIVED OR REFERENCE
+    expect(screen.queryByText(/Incident Report Received/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Status: RECEIVED/i)).not.toBeInTheDocument();
+    expect(mockOnSuccess).not.toHaveBeenCalled();
+  });
+
+  it('handles network failure gracefully and never shows RECEIVED', async () => {
+    const fetchSpy = vi
+      .spyOn(global, 'fetch')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    render(
+      <ReportForm
+        onSuccess={mockOnSuccess}
+        onNavigateToDashboard={mockOnNavigateToDashboard}
+      />
+    );
+
+    const file = new File(['test-bytes'], 'waste.jpg', { type: 'image/jpeg' });
+    const fileInput = document.getElementById('incident-photo-input') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    const descInput = screen.getByLabelText(/What did you observe\?/i);
+    fireEvent.change(descInput, {
+      target: { value: 'Observed dense black smoke plume across the road.' },
+    });
+
+    const localityInput = screen.getByLabelText(/Locality \/ Colony \/ Sector/i);
+    fireEvent.change(localityInput, { target: { value: 'Bhalswa' } });
+
+    const consentCheckbox = screen.getByLabelText(/AI Advisory Processing Consent/i);
+    fireEvent.click(consentCheckbox);
+
+    const submitBtn = screen.getByRole('button', { name: /Register Incident Report/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    // Should display network failure error alert
+    expect(
+      await screen.findByText(/Unable to connect to Nigrani AI backend service/i)
+    ).toBeInTheDocument();
+
+    // MUST NEVER SHOW RECEIVED
+    expect(screen.queryByText(/Incident Report Received/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Status: RECEIVED/i)).not.toBeInTheDocument();
+    expect(mockOnSuccess).not.toHaveBeenCalled();
   });
 });
