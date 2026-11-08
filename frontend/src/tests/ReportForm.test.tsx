@@ -22,6 +22,12 @@ describe('ReportForm Component', () => {
       />
     );
 
+    // Explicit 3-step progress indicator
+    expect(screen.getByRole('navigation', { name: /Report progress/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/Evidence & Observation/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Location & Contact/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Review & Submit/i).length).toBeGreaterThanOrEqual(1);
+
     // Image upload section
     expect(screen.getByText(/Incident Evidence Photograph/i)).toBeInTheDocument();
     expect(screen.getByText(/Click to upload or drag & drop photo/i)).toBeInTheDocument();

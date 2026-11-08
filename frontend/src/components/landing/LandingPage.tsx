@@ -38,11 +38,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
-          Turn Visible Pollution Evidence Into <span className="text-brand-700 underline decoration-brand-300 underline-offset-6">Factual Grievances</span>
+          Turn Pollution Evidence Into <span className="text-brand-700 underline decoration-brand-300 underline-offset-6">Actionable Reports</span>
         </h1>
 
         <p className="max-w-2xl mx-auto text-base sm:text-lg text-slate-600 leading-relaxed font-normal">
-          Document open waste burning, smoke plumes, and garbage accumulation with photographic evidence. Nigrani AI helps residents draft verified civic complaints and track action transparently.
+          Nigrani AI helps residents document environmental incidents, prepare evidence-backed civic complaints, and track their submission progress.
         </p>
 
         {/* Hero CTAs */}

@@ -143,58 +143,39 @@ Acceptance: demo URLs work; no secret in frontend; no persistent Render disk ass
 Append after every work session:
 
 ```text
-Date/time: 2026-11-08T03:40:00+05:30
+Date/time: 2026-11-08T10:25:00+05:30
 Agent/tool: Antigravity
-Task ID: M0.5, M1.4
+Task ID: M0.5, M1.4 (Frontend Refinements)
 Files changed:
-  - frontend/package.json
-  - frontend/tsconfig.json
-  - frontend/vite.config.ts
-  - frontend/tailwind.config.js
-  - frontend/postcss.config.js
-  - frontend/index.html
-  - frontend/public/favicon.svg
-  - frontend/src/main.tsx
-  - frontend/src/App.tsx
-  - frontend/src/index.css
-  - frontend/src/setupTests.ts
-  - frontend/src/types/report.ts
-  - frontend/src/services/api.ts
-  - frontend/src/components/common/Header.tsx
-  - frontend/src/components/common/Footer.tsx
-  - frontend/src/components/common/Button.tsx
-  - frontend/src/components/common/Card.tsx
-  - frontend/src/components/common/Badge.tsx
-  - frontend/src/components/common/Alert.tsx
   - frontend/src/components/landing/LandingPage.tsx
-  - frontend/src/components/report/ImageUpload.tsx
-  - frontend/src/components/report/LocationPicker.tsx
   - frontend/src/components/report/ReportForm.tsx
-  - frontend/src/components/dashboard/DashboardShell.tsx
-  - frontend/src/tests/ReportForm.test.tsx
+  - frontend/src/components/report/ImageUpload.tsx
+  - frontend/src/components/common/Header.tsx
   - frontend/src/tests/LandingPage.test.tsx
-  - frontend/src/tests/DashboardShell.test.tsx
+  - frontend/src/tests/ReportForm.test.tsx
   - TASK.md
 Implementation summary:
-  Implemented M0.5 (React/Vite frontend shell, routing, mobile-first global layout, accessible components, footer/header with non-government disclaimer) and M1.4 (mobile report intake form with drag/drop image upload, preview, 10-2000 chars description counter/validation, locality, optional landmark, user-action geolocation GPS pin with privacy disclosure, mandatory AI consent checkbox, optional contact info, and default-off include_contact_in_complaint toggle). Included realistic mock service simulating API_CONTRACT.md responses and private session tracking in DashboardShell.
+  - Updated landing hero headline to "Turn Pollution Evidence Into Actionable Reports".
+  - Replaced "verified civic complaints" with "evidence-backed civic complaint drafts".
+  - Updated hero description to "Nigrani AI helps residents document environmental incidents, prepare evidence-backed civic complaints, and track their submission progress."
+  - Made the 3-step report progress indicator explicit with dynamic step status indicators (Step 1: Evidence & Observation, Step 2: Location & Contact, Step 3: Review & Submit).
+  - Verified mobile navigation interaction, touch target heights, and added keyboard Escape handling.
+  - Verified upload drag/drop, keyboard accessibility, preview, and error states in ImageUpload.
 Commands run:
-  - npm install
   - npm run typecheck
   - npm test
   - npm run build
-  - /home/rahul/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome (captured 6 desktop and mobile screenshots)
 Tests/build results:
   - Typecheck: 0 errors
   - Vitest test suite: 3 test files, 8 tests passed (100%)
-  - Production build: built successfully in dist/ (index.html, CSS 28.51 kB, JS 211.16 kB)
+  - Production build: built successfully in dist/ (index.html, CSS 29.13 kB, JS 215.34 kB)
 Verified behavior:
-  - Landing page navigation to report form and dashboard shell
-  - Form validation for required image, description (10-2000 chars), locality, AI consent
-  - Contact fields collapse/expand and include-contact toggle is unchecked by default
-  - Mock report creation returns NG-2026-XXXXXX reference, status RECEIVED, and persists to sessionStorage
-  - Dashboard shell tracks truthful lifecycle steps without public report leaks
+  - Landing page hero copy and headline
+  - Explicit 3-step progress indicator and step-by-step section headers
+  - Drag and drop image upload with keyboard focus ring and accessible controls
+  - Mobile navigation drawer toggle and Escape key dismiss
 Blockers/assumptions:
-  - Backend M1.1-M1.3 create endpoint is pending on Codex side; frontend currently uses realistic mock service following API_CONTRACT.md.
+  - None
 TASK.md updated: yes
 Next exact task: M1.1 (Codex report create endpoint & storage validation) or M0.6 (verify local backend/frontend start together)
 ```

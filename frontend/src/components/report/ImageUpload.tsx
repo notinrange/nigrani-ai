@@ -109,7 +109,7 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ file, onChange, error 
               inputRef.current?.click();
             }
           }}
-          className={`border-2 border-dashed rounded-xl p-6 sm:p-8 text-center cursor-pointer transition-all ${
+          className={`border-2 border-dashed rounded-xl p-6 sm:p-8 text-center cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 select-none ${
             dragOver
               ? 'border-brand-500 bg-brand-50/50'
               : activeError

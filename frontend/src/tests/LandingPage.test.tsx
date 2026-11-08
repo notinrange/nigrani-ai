@@ -16,7 +16,11 @@ describe('LandingPage Component', () => {
     );
 
     // Headline and brand statements
-    expect(screen.getByText(/Turn Visible Pollution Evidence Into/i)).toBeInTheDocument();
+    expect(screen.getByText(/Turn Pollution Evidence Into/i)).toBeInTheDocument();
+    expect(screen.getByText(/Actionable Reports/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/prepare evidence-backed civic complaints/i)
+    ).toBeInTheDocument();
     expect(screen.getByText(/Independent Citizen Environmental Tool · Delhi NCR Pilot/i)).toBeInTheDocument();
 
     // CTA buttons
