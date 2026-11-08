@@ -54,7 +54,7 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - [ ] M0.2 Codex: typed settings, health/readiness endpoint, error envelope.
 - [ ] M0.3 Codex: Supabase client adapter + config; keep secret key backend-only.
 - [ ] M0.4 Codex: SQL migration `supabase/migrations/0001_init.sql`, RLS closed, indexes and private bucket setup/instructions.
-- [ ] M0.5 Antigravity: React/Vite shell, routing, mobile-first global layout.
+- [x] M0.5 Antigravity: React/Vite shell, routing, mobile-first global layout.
 - [ ] M0.6 Both: verify local backend/frontend start; update API contract.
 
 Acceptance: frontend runs, backend health responds, Supabase migration applied and verified; no secret committed.
@@ -63,7 +63,7 @@ Acceptance: frontend runs, backend health responds, Supabase migration applied a
 - [ ] M1.1 Codex: report create endpoint, file signature/type/size/dimension validation.
 - [ ] M1.2 Codex: private Supabase Storage upload; metadata persistence; random key.
 - [ ] M1.3 Codex: generate one-time report access token, store strong hash only.
-- [ ] M1.4 Antigravity: mobile report form, image preview, description, locality, optional pin and consent.
+- [x] M1.4 Antigravity: mobile report form, image preview, description, locality, optional pin and consent.
 - [ ] M1.5 Antigravity: connect report form to API and success/error states.
 - [ ] M1.6 Codex: get-own-report endpoint requiring report access token; no public global list.
 
@@ -143,17 +143,60 @@ Acceptance: demo URLs work; no secret in frontend; no persistent Render disk ass
 Append after every work session:
 
 ```text
-Date/time:
-Agent/tool:
-Task ID:
+Date/time: 2026-11-08T03:40:00+05:30
+Agent/tool: Antigravity
+Task ID: M0.5, M1.4
 Files changed:
+  - frontend/package.json
+  - frontend/tsconfig.json
+  - frontend/vite.config.ts
+  - frontend/tailwind.config.js
+  - frontend/postcss.config.js
+  - frontend/index.html
+  - frontend/public/favicon.svg
+  - frontend/src/main.tsx
+  - frontend/src/App.tsx
+  - frontend/src/index.css
+  - frontend/src/setupTests.ts
+  - frontend/src/types/report.ts
+  - frontend/src/services/api.ts
+  - frontend/src/components/common/Header.tsx
+  - frontend/src/components/common/Footer.tsx
+  - frontend/src/components/common/Button.tsx
+  - frontend/src/components/common/Card.tsx
+  - frontend/src/components/common/Badge.tsx
+  - frontend/src/components/common/Alert.tsx
+  - frontend/src/components/landing/LandingPage.tsx
+  - frontend/src/components/report/ImageUpload.tsx
+  - frontend/src/components/report/LocationPicker.tsx
+  - frontend/src/components/report/ReportForm.tsx
+  - frontend/src/components/dashboard/DashboardShell.tsx
+  - frontend/src/tests/ReportForm.test.tsx
+  - frontend/src/tests/LandingPage.test.tsx
+  - frontend/src/tests/DashboardShell.test.tsx
+  - TASK.md
 Implementation summary:
+  Implemented M0.5 (React/Vite frontend shell, routing, mobile-first global layout, accessible components, footer/header with non-government disclaimer) and M1.4 (mobile report intake form with drag/drop image upload, preview, 10-2000 chars description counter/validation, locality, optional landmark, user-action geolocation GPS pin with privacy disclosure, mandatory AI consent checkbox, optional contact info, and default-off include_contact_in_complaint toggle). Included realistic mock service simulating API_CONTRACT.md responses and private session tracking in DashboardShell.
 Commands run:
+  - npm install
+  - npm run typecheck
+  - npm test
+  - npm run build
+  - /home/rahul/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome (captured 6 desktop and mobile screenshots)
 Tests/build results:
+  - Typecheck: 0 errors
+  - Vitest test suite: 3 test files, 8 tests passed (100%)
+  - Production build: built successfully in dist/ (index.html, CSS 28.51 kB, JS 211.16 kB)
 Verified behavior:
+  - Landing page navigation to report form and dashboard shell
+  - Form validation for required image, description (10-2000 chars), locality, AI consent
+  - Contact fields collapse/expand and include-contact toggle is unchecked by default
+  - Mock report creation returns NG-2026-XXXXXX reference, status RECEIVED, and persists to sessionStorage
+  - Dashboard shell tracks truthful lifecycle steps without public report leaks
 Blockers/assumptions:
-TASK.md updated: yes/no
-Next exact task:
+  - Backend M1.1-M1.3 create endpoint is pending on Codex side; frontend currently uses realistic mock service following API_CONTRACT.md.
+TASK.md updated: yes
+Next exact task: M1.1 (Codex report create endpoint & storage validation) or M0.6 (verify local backend/frontend start together)
 ```
 
 ## 7. Changelog
