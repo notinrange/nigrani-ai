@@ -72,12 +72,11 @@ Acceptance: frontend runs, backend health responds, Supabase migration applied a
 Acceptance: safe demo photo uploaded; metadata stored; no public evidence URL; only token holder reads report.
 
 ### M2 — Gemini + ADK analysis
-- [ ] M2.1 Codex: verify current ADK Python APIs against official docs and installed version.
-- [ ] M2.2 Codex: define strict `IncidentAnalysis` Pydantic schema.
-- [ ] M2.3 Codex: mock provider and deterministic test fixtures.
-- [ ] M2.4 Codex: one ADK root agent with Gemini model configurable from env.
-- [ ] M2.5 Codex: analyze endpoint, schema validation, one bounded retry, provider failure state.
-- [ ] M2.6 Antigravity: analysis review screen; uncertainty, correction and confirmation.
+- [x] M2.1 Codex: verify current ADK Python APIs against official docs and installed version. `google-adk==2.14.0` and `google-genai==2.34.0` installed and import-verified on Python 3.14.4.
+- [x] M2.2 Codex: strict `IncidentAnalysisResult` schema, `AnalysisProvider` abstraction, deterministic mock provider and one ADK/Gemini `IncidentAnalysisAgent`; no HTTP endpoint or persistence. The ADK output schema is a recursively sanitized dictionary while local Pydantic validation remains strict. Verified with the full backend suite.
+- [x] M2.2 verification gate Owner/Codex: owner-confirmed real Gemini smoke test succeeded with structured Pydantic output; normal tests remain mock-only.
+- [x] M2.3 Codex: authorized analysis HTTP API and persistence, including stored-consent checks, private evidence revalidation, strict result validation, bounded provider failure handling, completed-result replay and concurrent-call protection. Full backend suite verified; owner migration/live endpoint verification remains pending.
+- [ ] M2.4 Antigravity: frontend AI review UI with uncertainty, correction and human confirmation.
 
 Acceptance: schema-valid result; user can correct; no causal/health/legal claims; tests use mocks.
 
@@ -133,8 +132,8 @@ Acceptance: demo URLs work; no secret in frontend; no persistent Render disk ass
 | Item | State | Required next action |
 |---|---|---|
 | Supabase project | Owner-confirmed ready; backend readiness is healthy | Keep secret server-side and recheck before deployment |
-| Supabase migration | Owner-confirmed executed; readiness query succeeds | Verify storage/private-bucket state during M1.2 |
-| Gemini API | Must verify user's key and usage | Keep mock mode until checked |
+| Supabase migration | `0001_init.sql` and `0002_report_idempotency.sql` are owner-confirmed; M2.3 migration `0003_incident_analysis_m23.sql` is not yet owner-confirmed | Run `0003_incident_analysis_m23.sql` in Supabase SQL Editor and verify the new analysis columns/constraints |
+| Gemini API | M2.1 compatibility, M2.2 implementation, schema compatibility fix and owner-confirmed real smoke test are complete | Keep mock mode by default; enable Gemini only for deliberate bounded calls |
 | Jev/TypeSafe | API unclear | Obtain official docs; not required |
 | CPCB recipient/handles | Must re-verify before use | Store verified values in config, not code |
 | Social accounts | Optional owner action | Create own brand accounts with 2FA |
@@ -143,6 +142,10 @@ Acceptance: demo URLs work; no secret in frontend; no persistent Render disk ass
 M1.6 note: live Supabase retrieval, signed URL generation and private-bucket behavior remain owner-environment verification items; automated tests use mocked repository/storage adapters.
 
 M1.7 note: migration `supabase/migrations/0002_report_idempotency.sql` must be run by the owner after `0001_init.sql`; live migration execution was not performed by automated tests.
+
+M2.3 note: migration `supabase/migrations/0003_incident_analysis_m23.sql` must
+be run by the owner after the M0/M1 migrations. Automated tests use mocked
+repositories/storage and do not claim that the migration or live endpoint ran.
 
 ## 6. Session handoff log
 
@@ -527,6 +530,204 @@ Verified behavior:
 TASK.md updated: yes
 Next exact task: M2.1 — Verify current ADK Python APIs against official docs and installed version.
 ```
+
+Date/time: 2026-11-08T11:32:42Z
+Agent/tool: Codex
+Task ID: M2.1
+Files changed:
+  - backend/requirements.txt
+  - backend/.env.example
+  - docs/M2_ADK_COMPATIBILITY.md
+  - docs/M2_AI_ARCHITECTURE.md
+  - AI_BEHAVIOUR.md
+  - DEVELOPMENT.md
+  - START_HERE.md
+  - SECURITY_PRIVACY.md
+  - TASK.md
+Implementation summary:
+  - Verified Python 3.14.4, current backend dependency versions and the absence of an existing ADK/provider implementation before M2.1.
+  - Installed and pinned `google-adk==2.14.0` with compatible `google-genai==2.34.0`.
+  - Verified public Agent, Runner, session-service and GenAI multimodal-part imports and constructed a Pydantic output-schema agent without making a model request.
+  - Documented the one-agent IncidentAnalysisAgent boundary, safe output fields/categories, human-review requirement, `GOOGLE_API_KEY` backend-only authentication and image-input recommendation.
+  - Kept `AI_PROVIDER=mock` and did not modify M1 application behavior or add an AI endpoint.
+Commands run:
+  - `backend/.venv/bin/python -m pip index versions google-adk`
+  - `backend/.venv/bin/python -m pip index versions google-genai`
+  - `backend/.venv/bin/python -m pip install google-adk==2.14.0 google-genai==2.34.0`
+  - `backend/.venv/bin/python -m pip install -r backend/requirements.txt`
+  - `backend/.venv/bin/python -m pip check`
+  - ADK/GenAI import, signature, Pydantic output-schema construction and FastAPI OpenAPI verification commands
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q` (from `backend`)
+  - `git diff --check`
+Tests/build results:
+  - Requirements install: passed.
+  - `pip check`: passed with no broken requirements.
+  - Import/API verification: passed for `Agent`, `Runner`, `BaseSessionService`, `InMemorySessionService`, `types.Part.from_bytes`, Pydantic `output_schema`, `Runner.run_async` and the existing FastAPI app.
+  - Backend pytest: 58 passed in 6.43s.
+  - Diff whitespace check: passed.
+  - No paid Gemini request or API-key-bearing command was run.
+Blockers/assumptions:
+  - Owner must verify `GOOGLE_API_KEY`, model access, quotas and billing before any deliberate live call.
+  - M2.2 still needs to implement the strict `IncidentAnalysis` Pydantic schema.
+  - M2.4 still needs to implement the provider and choose the production session lifecycle; no AI endpoint exists yet.
+TASK.md updated: yes
+Next exact task: M2.2 — implement the strict `IncidentAnalysis` Pydantic schema and mock fixtures.
+
+Date/time: 2026-11-08T12:29:45Z
+Agent/tool: Codex
+Task ID: M2.2
+Files changed:
+  - backend/app/core/settings.py
+  - backend/app/core/errors.py
+  - backend/app/schemas/analysis.py
+  - backend/app/providers/__init__.py
+  - backend/app/providers/analysis.py
+  - backend/app/providers/factory.py
+  - backend/app/providers/mock.py
+  - backend/app/providers/gemini_adk.py
+  - backend/app/agents/__init__.py
+  - backend/app/agents/incident_analysis.py
+  - backend/tests/test_analysis.py
+  - backend/.env.example
+  - AI_BEHAVIOUR.md
+  - DEVELOPMENT.md
+  - docs/M2_ADK_COMPATIBILITY.md
+  - docs/M2_AI_ARCHITECTURE.md
+  - TEST_REPORT.md
+  - TASK.md
+Implementation summary:
+  - Added `AI_PROVIDER=mock|adk_gemini`, backend-only `GOOGLE_API_KEY`, the `gemini-3.5-flash-lite` default and a bounded AI execution timeout.
+  - Added strict `IncidentAnalysisResult` validation with enumerated categories/confidence levels, non-empty evidence/observation lists and mandatory human review.
+  - Added `AnalysisProvider`, `MockAnalysisProvider`, `GeminiADKProvider` and a provider factory.
+  - Added exactly one ADK root agent using `Agent`, `Gemini`, `Runner.run_async`, `InMemorySessionService`, `Part.from_bytes` and Pydantic `output_schema`.
+  - Added safe error mapping for invalid images, missing authentication, rate limits, quota exhaustion, timeouts, malformed responses and ADK execution failures. No raw third-party details are exposed.
+  - Kept the mock provider network-free and did not add an HTTP analysis endpoint, assessment persistence, frontend AI code or downstream integrations.
+Commands run:
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q tests/test_analysis.py` (from `backend`)
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q tests/test_analysis.py tests/test_settings.py` (from `backend`)
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q` (from `backend`)
+Tests/build results:
+  - Focused analysis suite: 18 passed in 12.08s.
+  - Analysis plus settings suite: 21 passed in 9.92s.
+  - Full backend suite: 76 passed in 15.17s.
+  - No real Gemini request was made; normal tests run in mock mode and use fake ADK runners.
+Blockers/assumptions:
+  - Owner must verify that `gemini-3.5-flash-lite` is available for the selected Gemini API account, and must verify key/quota/billing before enabling `adk_gemini`.
+  - The provider uses an in-memory session service until a later endpoint/session-lifecycle decision; no analysis is persisted.
+  - The older task-board decomposition lists mock/provider work under M2.3/M2.4, but the current M2.2 brief explicitly included those requirements; those labels should not be duplicated.
+TASK.md updated: yes
+Next exact task: M2.3 — add the HTTP analysis endpoint only after the owner confirms this task-board numbering reconciliation.
+
+Date/time: 2026-11-08T15:27:46Z
+Agent/tool: Codex
+Task ID: M2.2 verification gate
+Files changed:
+  - backend/scripts/__init__.py
+  - backend/scripts/gemini_smoke_test.py
+  - DEVELOPMENT.md
+  - TASK.md
+  - TEST_REPORT.md
+Implementation summary:
+  - Added an explicitly gated manual smoke-test script that reuses `GeminiADKProvider`, which constructs the single `IncidentAnalysisAgent`.
+  - The script reads settings from `backend/.env`, requires `AI_PROVIDER=adk_gemini` and `--confirm-live`, validates a local JPEG/PNG/WebP, invokes one provider analysis call, and prints only the validated `IncidentAnalysisResult`.
+  - The script never prints API keys or image bytes and never persists the real response into a report or output file.
+  - Reconciled the active M2 checklist: M2.1 and M2.2 are complete, the real smoke test is pending, M2.3 is API plus persistence, and M2.4 is the frontend AI UI. Historical handoffs were preserved.
+Commands run:
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q` (from `backend`)
+  - `.venv/bin/python -m pip check` (from `backend`)
+  - `AI_PROVIDER=mock .venv/bin/python -c '...'` import/scope verification (from `backend`)
+  - `.venv/bin/python -m scripts.gemini_smoke_test --help` (from `backend`)
+Tests/build results:
+  - Full backend suite: 76 passed in 23.62s.
+  - Dependency check: no broken requirements.
+  - Real Gemini smoke test: attempted with the local image and backend `.env` key; blocked before a model response by `Temporary failure in name resolution` while resolving the Google API host.
+Blockers/assumptions:
+  - The key is now detected and the image is valid, but this environment cannot resolve the Google API hostname. The owner should rerun the documented PowerShell command from a network-enabled local terminal after checking DNS/VPN/firewall settings.
+  - The smoke script prints the validated result for manual inspection only; M2.3 must define API/persistence behavior separately.
+TASK.md updated: yes
+Next exact task: M2.3 — implement the analysis HTTP API and persistence after the smoke-test gate is completed.
+
+Date/time: 2026-11-08T20:22:11Z
+Agent/tool: Codex
+Task ID: M2.2 ADK response-schema compatibility fix
+Files changed:
+  - backend/app/agents/incident_analysis.py
+  - backend/tests/test_analysis.py
+  - AI_BEHAVIOUR.md
+  - docs/M2_ADK_COMPATIBILITY.md
+  - docs/M2_AI_ARCHITECTURE.md
+  - TEST_REPORT.md
+  - TASK.md
+Implementation summary:
+  - Added a recursive sanitizer that removes only `additionalProperties` and `additional_properties` from the generated Gemini response schema.
+  - Kept `IncidentAnalysisResult` strict with `extra="forbid"`; ADK receives the sanitized dictionary, and the returned JSON is still validated with `IncidentAnalysisResult.model_validate_json()`.
+  - Added tests for recursive sanitization, required fields, enums, GenAI dictionary configuration, strict unexpected/missing field rejection and unchanged mock behavior.
+  - Documented the exact schema before and after sanitization in `TEST_REPORT.md`.
+Commands run:
+  - `AI_PROVIDER=mock .venv/bin/python -m pytest -q` (from `backend`)
+  - `.venv/bin/python -m pip check` (from `backend`)
+  - `git diff --check`
+Tests/build results:
+  - Full backend pytest: 79 passed in 14.59s.
+  - Dependency check: no broken requirements.
+  - Diff whitespace check: passed.
+  - No live Gemini request was made.
+Blockers/assumptions:
+  - The owner must rerun the explicitly gated live smoke test after this fix to verify the account's model access, quota and billing. The real smoke test remains pending and must not run during pytest.
+  - M2.3 analysis HTTP API and persistence remain unimplemented by scope.
+TASK.md updated: yes
+Next exact task: M2.2 verification gate — owner-run live smoke test, then M2.3 analysis HTTP API and persistence.
+
+Date/time: 2026-11-10T18:30:00Z
+Agent/tool: Codex
+Task ID: M2.3
+Files changed:
+  - backend/app/api/deps.py
+  - backend/app/api/routes/reports.py
+  - backend/app/core/analysis_concurrency.py
+  - backend/app/core/errors.py
+  - backend/app/main.py
+  - backend/app/repositories/reports.py
+  - backend/app/schemas/analysis.py
+  - backend/app/services/report_access.py
+  - backend/app/services/report_analysis.py
+  - backend/app/storage/evidence.py
+  - backend/scripts/analysis_api_smoke_test.py
+  - backend/tests/test_report_analysis.py
+  - supabase/migrations/0003_incident_analysis_m23.sql
+  - API_CONTRACT.md
+  - DATA_MODEL.md
+  - AI_BEHAVIOUR.md
+  - DEVELOPMENT.md
+  - docs/M2_ADK_COMPATIBILITY.md
+  - docs/M2_AI_ARCHITECTURE.md
+  - TEST_REPORT.md
+  - TASK.md
+Implementation summary:
+  - Added `POST /api/v1/reports/{report_id}/analysis` using the existing report access authorization and expiry service.
+  - Added stored AI-consent verification, private Storage download, MIME/signature/size/pixel revalidation and safe provider input boundaries.
+  - Added strict `IncidentAnalysisResult` persistence with provider/model, prompt version, schema version and completion timestamp.
+  - Added one completed assessment per report, cached repeat responses, same-process serialization, database claim conflict handling, retryable failed claims and no fabricated output.
+  - Added a manual, confirmation-gated endpoint smoke script that never prints credentials or image data.
+Commands run:
+  - `TMPDIR=/tmp AI_PROVIDER=mock .venv/bin/python -m pytest -q tests/test_report_analysis.py tests/test_report_access.py tests/test_analysis.py` (from `backend`)
+  - `TMPDIR=/tmp AI_PROVIDER=mock .venv/bin/python -m pytest -q` (from `backend`)
+  - `.venv/bin/python -m pip check` (from `backend`)
+  - `AI_PROVIDER=mock .venv/bin/python -m scripts.analysis_api_smoke_test --help` (from `backend`)
+  - OpenAPI/import verification for the analysis route and header-only token
+  - `git diff --check`
+Tests/build results:
+  - M2.3 focused tests: 53 passed in 12.58s.
+  - Full backend pytest: 94 passed in 13.86s.
+  - Dependency check: no broken requirements.
+  - Manual script help/import, OpenAPI route and diff checks passed.
+  - No live Gemini or Supabase endpoint request was executed by this task.
+Blockers/assumptions:
+  - Owner must execute `supabase/migrations/0003_incident_analysis_m23.sql` before using M2.3 against the real database.
+  - Owner must run the documented manual API smoke test with a real report ID/token; this is not part of pytest.
+  - Live multi-worker database-claim behavior remains an owner-environment verification item.
+TASK.md updated: yes
+Next exact task: M2.4 — frontend AI review UI after the owner runs the M2.3 migration and manual endpoint smoke test.
 
 ## 7. Changelog
 

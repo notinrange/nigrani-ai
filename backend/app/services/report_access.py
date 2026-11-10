@@ -43,19 +43,47 @@ def get_report_for_access(
 ) -> ReportDetailResponse:
     """Authorize a report token before reading or signing any private evidence."""
 
+    row = authorize_report_for_access(
+        report_id=report_id,
+        access_token=access_token,
+        repository=repository,
+        token_ttl_days=token_ttl_days,
+        now=now,
+    )
+    return _build_report_response(
+        row=row,
+        repository=repository,
+        storage=storage,
+        signed_url_ttl_seconds=signed_url_ttl_seconds,
+        now=now,
+    )
+
+
+def authorize_report_for_access(
+    *,
+    report_id: str,
+    access_token: str,
+    repository: SupabaseReportRepository,
+    token_ttl_days: int,
+    now: datetime | None = None,
+) -> dict[str, object]:
+    """Authorize a report and return internal metadata for another service.
+
+    This is the shared authorization boundary for report retrieval and analysis.
+    Callers must not expose the returned storage key, token hash or contact data.
+    """
+
     try:
         report_uuid = UUID(report_id)
     except ValueError as exc:
         raise ReportAccessDeniedError() from exc
 
     row = repository.get_by_id(str(report_uuid))
-    return _authorize_and_build_report(
+    return _authorize_report_row(
         row=row,
         access_token=access_token,
         repository=repository,
-        storage=storage,
         token_ttl_days=token_ttl_days,
-        signed_url_ttl_seconds=signed_url_ttl_seconds,
         now=now,
     )
 
@@ -77,27 +105,30 @@ def get_report_for_reference_access(
         raise ReportAccessDeniedError()
 
     row = repository.get_by_reference(normalized_reference)
-    return _authorize_and_build_report(
+    authorized_row = _authorize_report_row(
         row=row,
         access_token=access_token,
         repository=repository,
-        storage=storage,
         token_ttl_days=token_ttl_days,
+        now=now,
+    )
+    return _build_report_response(
+        row=authorized_row,
+        repository=repository,
+        storage=storage,
         signed_url_ttl_seconds=signed_url_ttl_seconds,
         now=now,
     )
 
 
-def _authorize_and_build_report(
+def _authorize_report_row(
     *,
     row: dict[str, object] | None,
     access_token: str,
     repository: SupabaseReportRepository,
-    storage: SupabaseEvidenceStorage,
     token_ttl_days: int,
-    signed_url_ttl_seconds: int,
     now: datetime | None,
-) -> ReportDetailResponse:
+) -> dict[str, object]:
     if row is None:
         raise ReportAccessDeniedError()
 
@@ -116,6 +147,31 @@ def _authorize_and_build_report(
         current_time = current_time.replace(tzinfo=timezone.utc)
     if current_time >= submitted_at + timedelta(days=token_ttl_days):
         raise ReportAccessDeniedError()
+
+    object_path = row.get("image_storage_key")
+    if not isinstance(object_path, str) or not object_path:
+        raise ReportAccessDeniedError()
+
+    return row
+
+
+def _build_report_response(
+    *,
+    row: dict[str, object],
+    repository: SupabaseReportRepository,
+    storage: SupabaseEvidenceStorage,
+    signed_url_ttl_seconds: int,
+    now: datetime | None,
+) -> ReportDetailResponse:
+    try:
+        report_uuid = UUID(str(row["id"]))
+        submitted_at = _parse_timestamp(row.get("created_at"))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ReportAccessDeniedError() from exc
+
+    current_time = now or datetime.now(timezone.utc)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=timezone.utc)
 
     object_path = row.get("image_storage_key")
     if not isinstance(object_path, str) or not object_path:

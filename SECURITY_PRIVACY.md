@@ -4,7 +4,7 @@
 
 - Local secrets live in `backend/.env` and are ignored by Git.
 - Hosting secrets live in Render/Cloud Run environment settings.
-- Never put `GEMINI_API_KEY`, `SUPABASE_SECRET_KEY`, legacy `service_role`, `JEV_API_KEY` or operator credentials in frontend environment variables, screenshots, logs, issues or prompts.
+- Never put `GOOGLE_API_KEY`, `SUPABASE_SECRET_KEY`, legacy `service_role`, `JEV_API_KEY` or operator credentials in frontend environment variables, screenshots, logs, issues or prompts.
 - Supabase secret key bypasses Row Level Security. Backend must validate all access.
 
 ## Supabase

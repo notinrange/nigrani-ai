@@ -5,10 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.health import router as health_router
 from app.api.routes.reports import router as reports_router
+from app.core.analysis_concurrency import AnalysisInFlightRegistry
 from app.core.errors import install_exception_handlers, new_request_id
 from app.core.settings import Settings, get_settings
 from app.core.supabase import SupabaseClientProvider
 from app.core.throttle import ReportAccessThrottle
+from app.providers.factory import create_analysis_provider
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -23,6 +25,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved_settings
     app.state.supabase_provider = SupabaseClientProvider(resolved_settings)
+    app.state.analysis_provider = create_analysis_provider(resolved_settings)
+    app.state.analysis_in_flight = AnalysisInFlightRegistry()
     app.state.report_access_throttle = ReportAccessThrottle(
         max_failures=resolved_settings.report_access_failure_max_attempts,
         window_seconds=resolved_settings.report_access_failure_window_seconds,

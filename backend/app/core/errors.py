@@ -134,6 +134,109 @@ class ReportEvidenceUnavailableError(AppError):
         )
 
 
+class AnalysisConfigurationError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_PROVIDER_NOT_CONFIGURED",
+            message="The configured AI provider is not ready.",
+            status_code=503,
+        )
+
+
+class AnalysisAuthenticationError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_AUTHENTICATION_FAILED",
+            message="The AI provider could not authenticate the analysis request.",
+            status_code=503,
+        )
+
+
+class AnalysisRateLimitError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_RATE_LIMITED",
+            message="The AI provider temporarily limited analysis requests.",
+            status_code=503,
+        )
+
+
+class AnalysisQuotaError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_QUOTA_EXHAUSTED",
+            message="The AI provider quota is unavailable for analysis.",
+            status_code=503,
+        )
+
+
+class AnalysisTimeoutError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_ANALYSIS_TIMEOUT",
+            message="The incident analysis timed out.",
+            status_code=504,
+        )
+
+
+class AnalysisInvalidResponseError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_INVALID_RESPONSE",
+            message="The AI provider returned an invalid analysis.",
+            status_code=502,
+        )
+
+
+class AnalysisExecutionError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_ANALYSIS_FAILED",
+            message="The incident analysis could not be completed.",
+            status_code=503,
+        )
+
+
+class AnalysisConsentRequiredError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_CONSENT_REQUIRED",
+            message="AI processing consent is required for this report.",
+            status_code=403,
+        )
+
+
+class AnalysisEvidenceUnavailableError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_EVIDENCE_UNAVAILABLE",
+            message="The incident evidence is temporarily unavailable for analysis.",
+            status_code=503,
+        )
+
+
+class AnalysisPersistenceError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_ANALYSIS_PERSISTENCE_FAILED",
+            message="The incident analysis could not be saved.",
+            status_code=503,
+        )
+
+
+class AnalysisInProgressError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="AI_ANALYSIS_IN_PROGRESS",
+            message="An analysis for this report is already in progress.",
+            status_code=409,
+        )
+
+
+class AnalysisClaimConflict(Exception):
+    """Internal signal for the unique report-analysis claim race."""
+
+
 def request_id_for(request: Request) -> str:
     return getattr(request.state, "request_id", "unknown")
 

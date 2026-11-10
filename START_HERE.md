@@ -103,7 +103,7 @@ Official sources:
 3. Create/copy a Gemini API key.
 4. Keep it server-side only. Do not prefix it with `VITE_`.
 5. If the current model is restricted by free-tier quota, do not keep retrying. Switch to mock mode while implementing other features, then select an eligible lower-cost Flash model after checking live pricing/limits.
-6. Add the key to `backend/.env` as `GEMINI_API_KEY=...`.
+6. For the ADK integration, add the key to backend `.env` as `GOOGLE_API_KEY=...`.
 
 Do not paste API keys into prompts or source files. If a key is accidentally committed, revoke/rotate it immediately.
 
@@ -130,7 +130,7 @@ The pack includes `backend/.env.example`. You create a local copy:
 Copy-Item backend/.env.example backend/.env
 ```
 
-Then edit `backend/.env` locally and add your Supabase URL/secret and Gemini API key. Never commit `backend/.env`.
+Then edit `backend/.env` locally and add your Supabase URL/secret. Add `GOOGLE_API_KEY` only when a later AI milestone deliberately enables Gemini. Never commit `backend/.env`.
 
 No Supabase key is needed in the React frontend because every database/storage request goes through FastAPI.
 

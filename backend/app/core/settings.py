@@ -36,8 +36,11 @@ class Settings(BaseSettings):
     supabase_secret_key: SecretStr | None = None
     supabase_evidence_bucket: str = "incident-evidence"
 
-    # M0 deliberately supports mock configuration only. Real AI work is a later milestone.
-    ai_provider: Literal["mock"] = "mock"
+    # Mock remains the safe default. Gemini is explicitly opt-in and backend-only.
+    ai_provider: Literal["mock", "adk_gemini"] = "mock"
+    google_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.5-flash-lite"
+    ai_request_timeout_seconds: PositiveInt = 30
 
     max_upload_mb: PositiveInt = 8
     max_image_pixels: PositiveInt = 20_000_000
@@ -54,6 +57,15 @@ class Settings(BaseSettings):
 
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @field_validator("gemini_model", mode="before")
+    @classmethod
+    def default_blank_gemini_model(cls, value: object) -> object:
+        """Treat an empty dotenv placeholder as the approved model default."""
+
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return "gemini-3.5-flash-lite"
         return value
 
     @model_validator(mode="after")

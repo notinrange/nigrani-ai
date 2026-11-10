@@ -2,7 +2,11 @@
 
 from supabase import Client
 
-from app.core.errors import EvidenceUploadError, ReportEvidenceUnavailableError
+from app.core.errors import (
+    AnalysisEvidenceUnavailableError,
+    EvidenceUploadError,
+    ReportEvidenceUnavailableError,
+)
 
 
 class SupabaseEvidenceStorage:
@@ -47,3 +51,15 @@ class SupabaseEvidenceStorage:
         except Exception as exc:
             # Never expose SDK messages, object paths, URLs or headers to callers.
             raise ReportEvidenceUnavailableError() from exc
+
+    def download(self, object_path: str) -> bytes:
+        """Download an already-authorized private object for backend analysis."""
+
+        try:
+            contents = self._client.storage.from_(self._bucket_name).download(object_path)
+            if not isinstance(contents, bytes) or not contents:
+                raise ValueError("evidence bytes missing")
+            return contents
+        except Exception as exc:
+            # Do not expose SDK messages, object paths, URLs or headers.
+            raise AnalysisEvidenceUnavailableError() from exc

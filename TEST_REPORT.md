@@ -351,3 +351,333 @@ cd ../backend && .venv/bin/pytest backend
   5. Cancellation of device removal preserving active session.
   6. Application refresh rehydrating active report from `sessionStorage` with zero `localStorage` usage.
   7. Report lookup after device removal retrieving backend record via reference and token.
+
+## 12. M2.2 AI provider and ADK agent addendum — 2026-11-08
+
+### Scope
+
+Verified the strict incident-analysis schema, provider abstraction, deterministic mock provider and one Google ADK/Gemini `IncidentAnalysisAgent`. No HTTP analysis endpoint, analysis persistence, frontend AI screen or live Gemini request was added.
+
+### Tests executed
+
+From `backend`:
+
+```bash
+AI_PROVIDER=mock .venv/bin/python -m pytest -q tests/test_analysis.py
+AI_PROVIDER=mock .venv/bin/python -m pytest -q tests/test_analysis.py tests/test_settings.py
+AI_PROVIDER=mock .venv/bin/python -m pytest -q
+git diff --check
+```
+
+### Results
+
+- Focused M2.2 suite: PASS — 18 tests passed in 12.08s.
+- Analysis and settings suite: PASS — 21 tests passed in 9.92s.
+- Full backend suite: PASS — 76 tests passed in 15.17s.
+- Diff whitespace check: PASS.
+- ADK imports and construction: PASS for `Agent`, `Gemini`, `Runner`, `InMemorySessionService`, `Runner.run_async`, `types.Part.from_bytes` and Pydantic `output_schema`.
+
+### Covered behavior
+
+- Strict required output fields, enumerated categories and confidence levels.
+- Missing observations, blank observations, unknown fields and `requires_human_review=false` rejected.
+- Mock provider returns a deterministic `unclear` result without creating a GenAI client or making network calls.
+- Invalid image signatures, MIME mismatch and corrupt-image handling.
+- Multimodal image bytes and MIME type passed through `Part.from_bytes`.
+- Final structured output extraction and Pydantic validation.
+- Authentication failure, rate limiting, quota exhaustion, timeout, malformed response and ADK execution error mapping.
+- One bounded retry for transient execution/rate-limit/timeout failures.
+- No raw API keys, image contents, prompts or third-party exception details are logged or returned.
+
+### Remaining blockers
+
+- Owner must verify `GOOGLE_API_KEY`, model availability for `gemini-3.5-flash-lite`, quotas and billing before enabling `AI_PROVIDER=adk_gemini`.
+- The provider currently uses `InMemorySessionService`; production session lifecycle and analysis persistence belong to later milestones.
+- No HTTP analysis endpoint exists by design; this remains the next milestone.
+
+## 13. M2.2 manual Gemini smoke-test gate — 2026-11-08
+
+### Implementation
+
+Added `backend/scripts/gemini_smoke_test.py`. It:
+
+- reads typed settings from `backend/.env`;
+- requires both `AI_PROVIDER=adk_gemini` and `--confirm-live` before making a request;
+- accepts a local JPEG, PNG or WebP path and reuses existing image validation;
+- reuses `GeminiADKProvider`, which constructs the single `IncidentAnalysisAgent`;
+- invokes the provider once from the manual script and prints only validated `IncidentAnalysisResult` JSON;
+- handles safe configuration, image, authentication, rate-limit, quota, timeout and provider errors;
+- never prints API keys or image bytes and never persists the real response.
+
+### Automated verification
+
+Commands:
+
+```bash
+cd backend
+AI_PROVIDER=mock .venv/bin/python -m pytest -q
+.venv/bin/python -m pip check
+.venv/bin/python -m scripts.gemini_smoke_test --help
+```
+
+Results:
+
+- Backend suite: PASS — 76 tests passed in 23.62s.
+- Dependency check: PASS — no broken requirements.
+- Smoke-test help/import path: PASS.
+- Real Gemini inference: ATTEMPTED; the key passed local configuration and the request reached the ADK network call, but DNS resolution failed with `Temporary failure in name resolution` before any model response was returned. No result was persisted.
+
+### Exact PowerShell command for the deliberate live test
+
+```powershell
+Set-Location backend
+$env:AI_PROVIDER = "adk_gemini"
+& .\.venv\Scripts\python.exe -m scripts.gemini_smoke_test `
+  --confirm-live `
+  --image "C:\path\to\safe-demo.jpg" `
+  --description "Visible waste accumulation in the submitted photograph." `
+  --locality "Bhalswa Dairy, North West Delhi" `
+  --landmark "Near the local market"
+Remove-Item Env:AI_PROVIDER
+```
+
+The owner must rerun this from a network-enabled local terminal and verify `GOOGLE_API_KEY`, model access, quota and billing. The smoke-test result is manual output only; M2.3 must define analysis API and persistence behavior.
+
+## 14. M2.2 ADK response-schema compatibility fix — 2026-11-08
+
+### Root cause
+
+The first real Gemini request reached the API but failed with:
+
+```text
+400 INVALID_ARGUMENT
+Unknown name "additional_properties" at generation_config.response_schema
+```
+
+`IncidentAnalysisResult` correctly uses strict Pydantic `extra="forbid"`,
+which adds `additionalProperties: false` to its JSON Schema. Gemini's response
+schema API does not accept that keyword.
+
+### Fix
+
+`build_gemini_output_schema()` now creates a new recursive copy of
+`IncidentAnalysisResult.model_json_schema()` and removes both
+`additionalProperties` and `additional_properties` from dictionaries and
+arrays before passing the result as the ADK dictionary `output_schema`.
+The original Pydantic model remains unchanged and strict. The provider still
+extracts the final generated JSON and validates it with
+`IncidentAnalysisResult.model_validate_json()`; invalid, missing or extra
+fields remain failures.
+
+### Exact schema before sanitization
+
+```json
+{
+  "$defs": {
+    "ConfidenceLevel": {
+      "enum": ["low", "medium", "high", "unknown"],
+      "title": "ConfidenceLevel",
+      "type": "string"
+    },
+    "IncidentCategory": {
+      "enum": [
+        "garbage_accumulation",
+        "suspected_open_waste_burning",
+        "visible_smoke_or_haze",
+        "sewage_or_stagnant_water",
+        "construction_dust_or_debris",
+        "other",
+        "unclear"
+      ],
+      "title": "IncidentCategory",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Only visible, uncertain and human-reviewable analysis may pass this model.",
+  "properties": {
+    "confidence_level": {"$ref": "#/$defs/ConfidenceLevel"},
+    "factual_summary": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Factual Summary",
+      "type": "string"
+    },
+    "incident_category": {"$ref": "#/$defs/IncidentCategory"},
+    "requires_human_review": {
+      "title": "Requires Human Review",
+      "type": "boolean"
+    },
+    "uncertainties": {
+      "items": {"maxLength": 500, "minLength": 1, "type": "string"},
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Uncertainties",
+      "type": "array"
+    },
+    "visible_evidence": {
+      "items": {"maxLength": 500, "minLength": 1, "type": "string"},
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Visible Evidence",
+      "type": "array"
+    },
+    "visual_observations": {
+      "items": {"maxLength": 500, "minLength": 1, "type": "string"},
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Visual Observations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "incident_category",
+    "factual_summary",
+    "visual_observations",
+    "visible_evidence",
+    "uncertainties",
+    "confidence_level",
+    "requires_human_review"
+  ],
+  "title": "IncidentAnalysisResult",
+  "type": "object"
+}
+```
+
+### Exact schema after sanitization
+
+```json
+{
+  "$defs": {
+    "ConfidenceLevel": {
+      "enum": ["low", "medium", "high", "unknown"],
+      "title": "ConfidenceLevel",
+      "type": "string"
+    },
+    "IncidentCategory": {
+      "enum": [
+        "garbage_accumulation",
+        "suspected_open_waste_burning",
+        "visible_smoke_or_haze",
+        "sewage_or_stagnant_water",
+        "construction_dust_or_debris",
+        "other",
+        "unclear"
+      ],
+      "title": "IncidentCategory",
+      "type": "string"
+    }
+  },
+  "description": "Only visible, uncertain and human-reviewable analysis may pass this model.",
+  "properties": {
+    "confidence_level": {"$ref": "#/$defs/ConfidenceLevel"},
+    "factual_summary": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Factual Summary",
+      "type": "string"
+    },
+    "incident_category": {"$ref": "#/$defs/IncidentCategory"},
+    "requires_human_review": {
+      "title": "Requires Human Review",
+      "type": "boolean"
+    },
+    "uncertainties": {
+      "items": {"maxLength": 500, "minLength": 1, "type": "string"},
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Uncertainties",
+      "type": "array"
+    },
+    "visible_evidence": {
+      "items": {"maxLength": 500, "minLength": 1, "type": "string"},
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Visible Evidence",
+      "type": "array"
+    },
+    "visual_observations": {
+      "items": {"maxLength": 500, "minLength": 1, "type": "string"},
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Visual Observations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "incident_category",
+    "factual_summary",
+    "visual_observations",
+    "visible_evidence",
+    "uncertainties",
+    "confidence_level",
+    "requires_human_review"
+  ],
+  "title": "IncidentAnalysisResult",
+  "type": "object"
+}
+```
+
+### Tests
+
+Added coverage for recursive removal, preservation of required fields and
+enums, dictionary acceptance by the installed GenAI config, strict rejection
+of unexpected fields, missing fields and invalid final responses. No live
+Gemini request was made for this fix.
+
+## 15. M2.3 authorized analysis API and persistence — 2026-11-10
+
+### Implemented
+
+- Added `POST /api/v1/reports/{report_id}/analysis` with the existing
+  `X-Report-Access-Token` authorization and expiry path.
+- Added stored-consent verification, private Storage download, repeat image
+  validation and stored MIME matching before provider invocation.
+- Added mock/Gemini provider selection through the existing `AI_PROVIDER`
+  setting. The provider receives only validated image bytes, description,
+  locality and optional landmark.
+- Added strict local result validation, one unique database analysis claim per
+  report, completed-result replay, same-process coordination, cross-process
+  database conflict handling and retryable failed claims.
+- Added `supabase/migrations/0003_incident_analysis_m23.sql` for the canonical
+  result JSON, status, prompt/schema versions, fields and completion timestamp.
+- Added the opt-in `scripts.analysis_api_smoke_test` manual endpoint test. It
+  reads report credentials from environment variables, never prints the raw
+  token, and was not executed automatically.
+
+### Tests executed
+
+```text
+TMPDIR=/tmp AI_PROVIDER=mock .venv/bin/python -m pytest -q \
+  tests/test_report_analysis.py tests/test_report_access.py tests/test_analysis.py
+53 passed in 12.58s
+
+TMPDIR=/tmp AI_PROVIDER=mock .venv/bin/python -m pytest -q
+94 passed in 13.86s
+
+.venv/bin/python -m pip check
+No broken requirements found.
+
+AI_PROVIDER=mock .venv/bin/python -m scripts.analysis_api_smoke_test --help
+Passed; manual script imports and argument parsing verified.
+
+Application OpenAPI/import verification
+Passed; analysis route exists and access token is a header parameter, not a query parameter.
+
+git diff --check
+Passed.
+```
+
+All automated analysis tests used fake providers/storage/repositories and
+`AI_PROVIDER=mock`; no Gemini request was made by pytest. The new Supabase
+migration and live endpoint smoke test were not executed in this environment.
+
+### Remaining blockers
+
+- Owner must execute `supabase/migrations/0003_incident_analysis_m23.sql` after
+  the existing migrations before using the endpoint against Supabase.
+- Owner must run the documented manual API smoke test with a real report ID and
+  one-time access token. The backend must be deliberately started with
+  `AI_PROVIDER=adk_gemini` for a real Gemini inference.
+- Cross-process safety relies on the new database claim; live multi-worker
+  Supabase behavior remains unverified by unit tests.

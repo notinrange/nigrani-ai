@@ -41,16 +41,27 @@
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid PK | |
-| `report_id` | uuid FK | unique or latest analysis per report for MVP |
+| `report_id` | uuid FK | unique; one analysis claim/result per report for MVP |
 | `provider` | text | `mock` or `adk_gemini` |
-| `model_name` | text nullable | model id |
+| `model_name` | text | configured model id or `mock` |
+| `analysis_status` | text | `PROCESSING`, `COMPLETED` or retryable `FAILED` |
+| `result` | jsonb nullable | validated `IncidentAnalysisResult` object; populated only when completed |
+| `incident_category` | text nullable | current strict category enum |
+| `factual_summary` | text nullable | validated cautious summary |
+| `visual_observations` | jsonb nullable | validated visible observations |
+| `visible_evidence` | jsonb nullable | validated supporting evidence |
+| `confidence_level` | text nullable | `low`, `medium`, `high`, `unknown` |
+| `requires_human_review` | boolean nullable | must be true when populated |
 | `incident_type` | text | constrained enum-like value |
 | `observations` | jsonb | visible observations only |
 | `uncertainties` | jsonb | limitations/missing data |
 | `confidence_band` | text | `LOW`, `MEDIUM`, `HIGH`, `UNKNOWN`; no fabricated percentage |
-| `suggested_route` | text | suggestion only; backend route rules remain authoritative |
-| `raw_provider_output_redacted` | jsonb nullable | only if useful; never persist raw PII/prompt |
-| `created_at` | timestamptz | |
+| `suggested_route` | text | compatibility placeholder `NEEDS_MANUAL_REVIEW`; routing remains separate and deterministic |
+| `raw_provider_output_redacted` | jsonb nullable | unused by M2.3; never persist raw PII/prompt |
+| `prompt_version` | text | stable identifier, never prompt text |
+| `schema_version` | text | stable output schema identifier |
+| `created_at` | timestamptz | claim creation timestamp |
+| `completed_at` | timestamptz nullable | successful assessment timestamp |
 
 ### `report_submissions`
 
@@ -108,5 +119,12 @@ nullable hash columns and a database uniqueness constraint on
 `reports.idempotency_key_hash`; no raw idempotency key or raw access token is
 stored. The paired hash check ensures a key cannot exist without its payload
 fingerprint.
+
+M2.3 adds `supabase/migrations/0003_incident_analysis_m23.sql`. It preserves
+the applied M0/M1 migrations and adds the current validated result fields,
+provider/model and prompt/schema version metadata, completion state and
+timestamp. The existing unique `incident_analyses.report_id` is used as the
+database claim that prevents duplicate concurrent provider calls. Failed
+claims are reusable for a later retry; processing claims are not overwritten.
 
 The owner runs this SQL in Supabase SQL Editor. Codex must not claim the migration ran unless the owner confirms success or a real database connection verifies it.

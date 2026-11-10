@@ -4,17 +4,27 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile, status
 
-from app.api.deps import get_app_settings, get_report_access_throttle, get_supabase_provider
+from app.api.deps import (
+    get_analysis_in_flight_registry,
+    get_analysis_provider,
+    get_app_settings,
+    get_report_access_throttle,
+    get_supabase_provider,
+)
+from app.core.analysis_concurrency import AnalysisInFlightRegistry
 from app.core.errors import ReportAccessDeniedError, ReportAccessTokenRequiredError
 from app.core.idempotency import hash_idempotency_key, hash_report_payload, validate_idempotency_key
 from app.core.settings import Settings
 from app.core.supabase import SupabaseClientProvider
 from app.repositories.reports import SupabaseReportRepository
+from app.providers.analysis import AnalysisProvider
+from app.schemas.analysis import IncidentAnalysisResponse
 from app.schemas.report import ReportCreateForm, ReportCreateResponse
 from app.schemas.report import ReportDetailResponse
 from app.services.image_validation import validate_image_bytes
 from app.services.report_persistence import persist_report
 from app.services.report_access import get_report_for_access, get_report_for_reference_access
+from app.services.report_analysis import analyze_report
 from app.storage.evidence import SupabaseEvidenceStorage
 from app.core.throttle import ReportAccessThrottle
 
@@ -88,6 +98,39 @@ async def create_report(
         idempotency_key_hash=idempotency_key_hash,
         payload_hash=payload_hash,
     )
+
+
+@router.post(
+    "/{report_id}/analysis",
+    response_model=IncidentAnalysisResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Analyze an authorized incident report",
+)
+async def create_report_analysis(
+    request: Request,
+    report_id: str,
+    access_token: Annotated[str | None, Header(alias="X-Report-Access-Token")] = None,
+    settings: Settings = Depends(get_app_settings),
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    provider: AnalysisProvider = Depends(get_analysis_provider),
+    in_flight: AnalysisInFlightRegistry = Depends(get_analysis_in_flight_registry),
+) -> IncidentAnalysisResponse:
+    token, client_key = _require_report_access_token(request, access_token, throttle)
+    repository, storage = _private_report_dependencies(settings, supabase_provider)
+    try:
+        return await analyze_report(
+            report_id=report_id,
+            access_token=token,
+            settings=settings,
+            provider=provider,
+            repository=repository,
+            storage=storage,
+            in_flight=in_flight,
+        )
+    except ReportAccessDeniedError:
+        _record_access_denial(throttle, client_key)
+        raise
 
 
 def _require_report_access_token(

@@ -109,22 +109,53 @@ The response is identical to `GET /api/v1/reports/{report_id}`. Invalid,
 unknown, expired or unauthorized references return the same generic
 `REPORT_ACCESS_DENIED` error; no report existence information is disclosed.
 
-## `POST /api/v1/reports/{report_id}/analyze`
+## `POST /api/v1/reports/{report_id}/analysis`
 
-Requires report token and prior AI consent. Returns/updates validated analysis:
+Requires the report access token in the `X-Report-Access-Token` header. The
+backend authorizes the report and checks the stored `consent_ai_processing_at`
+before downloading the original image from the private Storage bucket. The
+request has no body and never accepts an image URL.
+
+The backend revalidates the downloaded bytes as JPEG, PNG or WebP within the
+configured size and pixel limits, sends only the image bytes plus description,
+locality and optional landmark to the configured provider, validates the strict
+`IncidentAnalysisResult`, and persists it in `incident_analyses`.
 
 ```json
 {
-  "incident_type": "OPEN_WASTE_BURNING_SUSPECTED",
-  "observations": ["Visible smoke-like plume above a waste pile"],
-  "uncertainties": ["Image alone cannot confirm material being burned or source"],
-  "confidence_band": "MEDIUM",
-  "suggested_route": "CPCB_EMAIL",
-  "requires_human_review": true
+  "report_id": "uuid",
+  "analysis_id": "uuid",
+  "provider": "mock",
+  "model_name": "mock",
+  "prompt_version": "incident-analysis-prompt-v1",
+  "schema_version": "incident-analysis-result-v1",
+  "created_at": "2026-11-10T10:00:00Z",
+  "result": {
+    "incident_category": "garbage_accumulation",
+    "factual_summary": "Visible waste is accumulated beside a roadside area.",
+    "visual_observations": ["Discarded items are visible on the ground."],
+    "visible_evidence": ["A mixed waste pile is visible in the image."],
+    "uncertainties": ["The image does not establish the source or cause."],
+    "confidence_level": "medium",
+    "requires_human_review": true
+  }
 }
 ```
 
-Never expose hidden chain-of-thought. Return short rationale and observable facts only.
+Only one completed assessment is stored per report. A repeat request returns
+the persisted safe response without downloading the image or invoking the
+provider again. A same-process concurrent request waits for the first request;
+the database claim prevents a second provider call across processes. A request
+that finds another process actively analyzing returns `409` with
+`AI_ANALYSIS_IN_PROGRESS`. Provider failures mark the claim retryable and do
+not create a fabricated result.
+
+Missing token returns `401` with `REPORT_ACCESS_TOKEN_REQUIRED`. Invalid or
+expired authorization returns the existing generic `404` `REPORT_ACCESS_DENIED`.
+Missing consent returns `403` `AI_CONSENT_REQUIRED`; unavailable evidence or
+analysis persistence returns a safe `503`; invalid provider output returns
+`502` `AI_INVALID_RESPONSE`. No access token, token hash, contact data, raw
+prompt, image bytes or private storage path is returned or logged.
 
 ## `POST /api/v1/reports/{report_id}/complaint-draft`
 
