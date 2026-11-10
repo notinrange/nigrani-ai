@@ -28,6 +28,8 @@ import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
 import { Alert } from '../common/Alert';
+import { IncidentAnalysisSection } from '../analysis/IncidentAnalysisSection';
+import { IncidentAnalysisResponse } from '../../types/analysis';
 
 interface DashboardShellProps {
   onNavigateToReport: () => void;
@@ -57,6 +59,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const [imageLoadError, setImageLoadError] = useState(false);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [removalNotice, setRemovalNotice] = useState<string | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<IncidentAnalysisResponse | null>(
+    () => currentSession?.analysis || null
+  );
   const [lookupError, setLookupError] = useState<{
     type: 'invalid_ref' | 'unauthorized' | 'expired' | 'network' | 'validation' | 'server';
     title: string;
@@ -72,8 +77,24 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       if (currentSession.access_token && !lookupToken) {
         setLookupToken(currentSession.access_token);
       }
+      if (currentSession.analysis && !analysisResult) {
+        setAnalysisResult(currentSession.analysis);
+      }
     }
   }, [currentSession]);
+
+  const handleAnalysisComplete = (newAnalysis: IncidentAnalysisResponse) => {
+    setAnalysisResult(newAnalysis);
+    const session = getActiveReportSession();
+    if (session) {
+      const updated: StoredReportSession = {
+        ...session,
+        analysis: newAnalysis,
+        status: (session.status === 'RECEIVED' ? 'ANALYZED' : session.status) as ReportStatus,
+      };
+      saveActiveReportSession(updated);
+    }
+  };
 
   const handleLookup = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -225,6 +246,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setShowRemoveConfirm(false);
     clearActiveReportSession();
     setReportDetail(null);
+    setAnalysisResult(null);
     setImageLoadError(false);
     setLookupRef('');
     setLookupToken('');
@@ -500,6 +522,16 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </div>
           </Card>
 
+          {/* AI ANALYSIS SECTION */}
+          <IncidentAnalysisSection
+            reportId={reportDetail?.report_id || currentSession?.report_id || activeSession?.report_id}
+            reference={displayReference}
+            accessToken={lookupToken || currentSession?.access_token || activeSession?.access_token}
+            hasAiConsent={currentSession?.has_ai_consent ?? true}
+            initialAnalysis={analysisResult || currentSession?.analysis || null}
+            onAnalysisComplete={handleAnalysisComplete}
+          />
+
           {/* BACKEND EVENT TIMELINE & WORKFLOW LIFECYCLE */}
           <Card className="p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -567,17 +599,27 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 </div>
               </div>
 
-              {/* Step 2: Next */}
+              {/* Step 2: AI Assessment */}
               <div className="flex items-start gap-3.5">
-                <div className="w-7 h-7 rounded-full bg-brand-50 text-brand-700 font-bold flex items-center justify-center text-xs shrink-0 border border-brand-200">
-                  2
+                <div
+                  className={`w-7 h-7 rounded-full font-bold flex items-center justify-center text-xs shrink-0 border ${
+                    analysisResult || currentSession?.analysis
+                      ? 'bg-emerald-100 text-emerald-700 border-emerald-300'
+                      : 'bg-brand-50 text-brand-700 border-brand-200'
+                  }`}
+                >
+                  {analysisResult || currentSession?.analysis ? '✓' : '2'}
                 </div>
                 <div className="text-xs leading-relaxed space-y-0.5">
                   <p className="font-semibold text-slate-900">2. Advisory AI Assessment</p>
                   <p className="text-slate-600">
                     AI models analyze visible characteristics with explicit uncertainty bands.
                   </p>
-                  <Badge variant="brand" size="sm">Scheduled for M2</Badge>
+                  {analysisResult || currentSession?.analysis ? (
+                    <Badge variant="success" size="sm">Assessment Completed</Badge>
+                  ) : (
+                    <Badge variant="brand" size="sm">Ready to Analyse</Badge>
+                  )}
                 </div>
               </div>
 

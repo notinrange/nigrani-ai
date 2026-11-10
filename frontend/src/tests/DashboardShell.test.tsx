@@ -657,4 +657,19 @@ describe('DashboardShell Component', () => {
     expect(screen.getByText(/GPS: 28.791, 77.052/i)).toBeInTheDocument();
     expect(screen.getByText(/Illegal waste fire re-verified/i)).toBeInTheDocument();
   });
+
+  it('renders Environmental Incident Analysis section with CTA in DashboardShell', () => {
+    render(
+      <DashboardShell
+        onNavigateToReport={vi.fn()}
+        activeSession={mockReportSession}
+        onClearSession={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Environmental Incident Analysis')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Analyse Incident with AI/i })
+    ).toBeInTheDocument();
+  });
 });

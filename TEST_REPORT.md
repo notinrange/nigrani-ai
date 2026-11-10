@@ -681,3 +681,39 @@ migration and live endpoint smoke test were not executed in this environment.
   `AI_PROVIDER=adk_gemini` for a real Gemini inference.
 - Cross-process safety relies on the new database claim; live multi-worker
   Supabase behavior remains unverified by unit tests.
+
+## 16. M2.4 Frontend AI Analysis Integration — 2026-11-10
+
+### Implemented
+
+- Added `analyzeReport(reportId, accessToken)` API client function calling `POST /api/v1/reports/{report_id}/analysis` with `X-Report-Access-Token` request header and empty body. Handled 401, 403, 404, 409, 502, 503, 504 and network errors.
+- Created `frontend/src/types/analysis.ts` defining `IncidentAnalysisResponse`, `IncidentAnalysisResult`, `IncidentCategory`, `ConfidenceLevel`, and label formatting functions.
+- Implemented `IncidentAnalysisSection` component in `frontend/src/components/analysis/IncidentAnalysisSection.tsx` with 7 UI states:
+  1. `idle`: Displays "Environmental Incident Analysis", description, and primary CTA "Analyse Incident with AI".
+  2. `loading`: Displays progress spinner and "Analyzing Incident Evidence with AI...", disables CTA, and prevents duplicate API dispatches.
+  3. `consent_required`: Guards against triggering analysis when resident AI-processing consent is not granted.
+  4. `unauthorized`: Displays missing or expired access token warning.
+  5. `unavailable`: Displays clear warning if evidence image or report is temporarily inaccessible in storage.
+  6. `failed`: Displays retryable error alert with "Retry Analysis" button.
+  7. `success`: Renders assessment card with Category badge, Confidence badge, Factual Summary, Visual Observations, Visible Evidence, Uncertainties, AI-Generated badge, and Mandatory Human Review Banner with exact wording: *"AI findings are preliminary and must be reviewed before being used in an official complaint."*
+- Integrated `IncidentAnalysisSection` into `DashboardShell` between incident details and the event timeline, and linked Step 2 of the workflow progression to display "Assessment Completed" when analysis is present.
+- Added comprehensive unit tests in `frontend/src/tests/IncidentAnalysisSection.test.tsx` and integration tests in `frontend/src/tests/DashboardShell.test.tsx`.
+
+### Tests executed
+
+```text
+npm --prefix frontend run typecheck (tsc -b)
+Passed with exit code 0.
+
+npm --prefix frontend test -- --run
+Test Files  4 passed (4)
+Tests       34 passed (34)
+
+npm --prefix frontend run build (tsc -b && vite build)
+Built in 35.69s: dist/index.html, dist/assets/index-BZ0xwq02.css, dist/assets/index-BdwGo-su.js.
+
+backend/.venv/bin/pytest backend
+============================= 94 passed in 26.94s ==============================
+```
+
+All 34 frontend tests and 94 backend regression tests passed. Zero access tokens exposed in URLs, logs, or rendered HTML.

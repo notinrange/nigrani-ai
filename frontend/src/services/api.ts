@@ -11,6 +11,7 @@ import {
   StoredReportSession,
   ReportDetailResponse,
 } from '../types/report';
+import { IncidentAnalysisResponse } from '../types/analysis';
 
 export class ApiError extends Error {
   code?: string;
@@ -205,6 +206,7 @@ export async function submitReport(
     longitude: data.longitude ?? undefined,
     include_contact_in_complaint: data.include_contact_in_complaint,
     image_preview_url: imagePreviewUrl,
+    has_ai_consent: data.consent_ai_processing,
   };
   saveActiveReportSession(session);
 
@@ -311,5 +313,142 @@ export async function fetchReportByReference(
   }
 
   const result: ReportDetailResponse = await response.json();
+  return result;
+}
+
+/**
+ * Analyze an authorized incident report using AI
+ * POST /api/v1/reports/{report_id}/analysis
+ * Header: X-Report-Access-Token: <access_token>
+ * Request has no body.
+ */
+export async function analyzeReport(
+  reportId: string,
+  accessToken: string
+): Promise<IncidentAnalysisResponse> {
+  const cleanId = (reportId || '').trim();
+  const cleanToken = (accessToken || '').trim();
+
+  if (!cleanId) {
+    throw new ApiError(
+      'Report ID is required to request AI analysis.',
+      400,
+      'INVALID_REPORT_ID'
+    );
+  }
+
+  if (!cleanToken) {
+    throw new ApiError(
+      'A report access token is required to analyze this report. Please provide the token received upon submission.',
+      401,
+      'REPORT_ACCESS_TOKEN_REQUIRED'
+    );
+  }
+
+  let response: Response;
+  const endpoint = buildApiUrl(`/reports/${encodeURIComponent(cleanId)}/analysis`);
+
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'X-Report-Access-Token': cleanToken,
+      },
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your connection and retry.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+      throw new ApiError(
+        'Access token is required to analyze this report. Please provide the token received upon submission.',
+        401,
+        'REPORT_ACCESS_TOKEN_REQUIRED'
+      );
+    }
+
+    if (response.status === 403 || errorCode === 'AI_CONSENT_REQUIRED') {
+      throw new ApiError(
+        'AI processing consent is required for this report. Analysis cannot proceed without citizen consent.',
+        403,
+        'AI_CONSENT_REQUIRED'
+      );
+    }
+
+    if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
+      throw new ApiError(
+        'Report access denied: The access token is incorrect, expired, or the report does not exist.',
+        404,
+        'REPORT_ACCESS_DENIED'
+      );
+    }
+
+    if (response.status === 409 || errorCode === 'AI_ANALYSIS_IN_PROGRESS') {
+      throw new ApiError(
+        'An analysis for this report is already in progress. Please wait a moment and try again.',
+        409,
+        'AI_ANALYSIS_IN_PROGRESS'
+      );
+    }
+
+    if (response.status === 502 || errorCode === 'AI_INVALID_RESPONSE') {
+      throw new ApiError(
+        'The AI provider returned an invalid analysis. Please retry.',
+        502,
+        'AI_INVALID_RESPONSE'
+      );
+    }
+
+    if (response.status === 504 || errorCode === 'AI_ANALYSIS_TIMEOUT') {
+      throw new ApiError(
+        'The incident analysis timed out. Please retry.',
+        504,
+        'AI_ANALYSIS_TIMEOUT'
+      );
+    }
+
+    if (
+      response.status === 503 ||
+      errorCode === 'AI_EVIDENCE_UNAVAILABLE' ||
+      errorCode === 'REPORT_RETRIEVAL_FAILED' ||
+      errorCode === 'AI_ANALYSIS_FAILED' ||
+      errorCode === 'AI_PROVIDER_NOT_CONFIGURED' ||
+      errorCode === 'AI_RATE_LIMITED' ||
+      errorCode === 'AI_QUOTA_EXHAUSTED' ||
+      errorCode === 'AI_ANALYSIS_PERSISTENCE_FAILED'
+    ) {
+      throw new ApiError(
+        errorMessage || 'Incident analysis service is temporarily unavailable. Please try again later.',
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: IncidentAnalysisResponse = await response.json();
   return result;
 }

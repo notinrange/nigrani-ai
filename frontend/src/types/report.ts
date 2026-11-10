@@ -3,6 +3,8 @@
  * Strictly matches API_CONTRACT.md and DATA_MODEL.md
  */
 
+import { IncidentAnalysisResponse } from './analysis';
+
 export type IncidentType =
   | 'OPEN_WASTE_BURNING_SUSPECTED'
   | 'GARBAGE_ACCUMULATION'
@@ -55,6 +57,8 @@ export interface StoredReportSession {
   longitude?: number;
   include_contact_in_complaint: boolean;
   image_preview_url?: string;
+  has_ai_consent?: boolean;
+  analysis?: IncidentAnalysisResponse | null;
 }
 
 export interface ApiErrorEnvelope {
