@@ -35,9 +35,9 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
 **Task ID: none — no Antigravity task right now.**
-**Status:** WAITING on the owner's live check below. Claude Code will write the next task (FE-9 fixes, then M6 deployment prep) from the results.
+**Status:** WAITING on the owner's live check below. Claude Code will write the next task (fixes, then M6 deployment prep) from the results.
 
-**Owner Delhi live checklist (run now):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → Facebook/Instagram: "Share to …" copies text + opens MCD page (paste works) → on a phone: "Share…" opens the share sheet with the card image → sign in with Google → My reports shows the report → 360px layout check.
+**Owner Delhi live checklist (run now):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → Facebook/Instagram: "Share to …" copies text + opens MCD page (paste works) → on a phone: "Share…" opens the share sheet with the card image → GPS: "Fetch Current GPS Pin" fills State/City/Locality (check and edit) → sign in with Google → My reports shows the report → 360px layout check.
 
 ## 1. Locked product decisions
 
@@ -120,6 +120,8 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 - [ ] M4.10 Owner: run migration 0005; set up Google OAuth client + Supabase Google provider + redirect URLs; fill frontend/.env.local.
 - [x] M4.11 Antigravity: FE-7 sign-in UI and My reports. Verified 2026-12-19.
 - [x] M4.12 Antigravity: FE-8 one-tap social sharing (auto-copy + open, phone share sheet, safe share card). Verified 2026-12-19.
+- [x] M4.13 Claude Code: GET /geo/reverse (OpenStreetMap Nominatim, D-012) for GPS → state/city/locality. 2026-12-19.
+- [x] M4.14 Antigravity: FE-9 fill State/City/Locality from GPS. Verified 2026-12-19.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
 
@@ -1016,7 +1018,34 @@ Results: typecheck 0 errors; Vitest 8 files, 93/93 passed; build passed.
 Not verified: real phone share sheet (Android Chrome / iPhone Safari) — owner.
 Next exact task: owner live Delhi + sign-in + phone sharing check (section 0.1).
 
+Date/time: 2026-12-19T21:15:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: M4.13 — reverse geocoding for GPS autofill (D-012)
+Owner decision (2026-12-19): OpenStreetMap Nominatim via the backend.
+Files changed:
+  - backend/app/services/geocoding.py (new), backend/app/schemas/geo.py (new), backend/app/api/routes/geo.py (new)
+  - backend/app/core/settings.py (GEOCODER_USER_AGENT), backend/app/main.py, backend/requirements.txt (httpx now a runtime dependency), backend/.env.example
+  - backend/tests/test_geocoding.py (new); API_CONTRACT.md, DECISIONS.md (D-012), TASK.md, TEST_REPORT.md
+Behaviour: coordinates rounded to 3 decimals before leaving the server; in-memory LRU cache (1000); 1 request/second limiter; identifying User-Agent without personal email; postcode/road never returned; outside India -> nulls; upstream failure -> 503 GEOCODING_UNAVAILABLE.
+Commands run: `AI_PROVIDER=mock python -m pytest -q` -> 216 passed
+Not verified: live Nominatim call (tests use a fake fetch).
+Next exact task: Antigravity FE-9 per section 0.1; owner live checklist still pending.
+
+Date/time: 2026-12-19T21:45:00+05:30
+Agent/tool: Antigravity (implemented) + Claude Code (verified/fixed)
+Task ID: FE-9 — fill State / City / Locality from GPS
+Files changed (Antigravity): frontend/src/components/report/LocationPicker.tsx, ReportForm.tsx, services/api.ts, types/jurisdiction.ts, tests/LocationGeocode.test.tsx (new)
+Claude Code fix: two tests used getByRole('status') but ReportForm already has a submitting status region → gave the lookup region aria-label "Location lookup status" and queried by name.
+Review: lookup only after GPS success; stale responses ignored via sequence ref; fills only empty fields, otherwise "Use this" suggestion; unknown state code ignored; outside-India and 503 messages; OSM disclosure + attribution shown.
+Commands run: npm run typecheck; npm test; npm run build
+Results: typecheck 0 errors; Vitest 9 files, 102/102 passed; build passed.
+Next exact task: owner live Delhi checklist (section 0.1), then M6 deployment prep.
+
 ## 7. Changelog
+
+- 2026-12-19: FE-9 verified (GPS autofill); section 0.1 waiting on owner live check.
+
+- 2026-12-19: M4.13 reverse geocoding backend (D-012); section 0.1 -> FE-9 READY.
 
 - 2026-12-19: FE-8 verified with two timing fixes; section 0.1 waiting on owner live check.
 

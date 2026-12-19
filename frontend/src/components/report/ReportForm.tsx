@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileText,
   MapPin,
@@ -11,8 +11,10 @@ import { CreateReportFormData, CreateReportResponse } from '../../types/report';
 import {
   ALL_INDIAN_STATES,
   JurisdictionState,
+  ReverseGeocodeResponse,
+  getStateName,
 } from '../../types/jurisdiction';
-import { getJurisdictions, submitReport } from '../../services/api';
+import { getJurisdictions, getReverseGeocode, submitReport } from '../../services/api';
 import { ImageUpload } from './ImageUpload';
 import { LocationPicker } from './LocationPicker';
 import { ReportSuccessCard } from './ReportSuccessCard';
@@ -27,6 +29,18 @@ interface ReportFormProps {
   onSuccess: (response: CreateReportResponse) => void;
   onNavigateToDashboard: () => void;
 }
+
+interface PendingAreaSuggestion {
+  state_code: string;
+  city: string;
+  locality: string;
+  label: string;
+}
+
+const GEO_MANUAL_FALLBACK_MSG = "Couldn't look up your area. Please type it in.";
+const GEO_OUTSIDE_INDIA_MSG =
+  'This location seems to be outside India. Please choose your state manually.';
+const GEO_FILLED_MSG = 'Filled from your location — please check';
 
 export const ReportForm: React.FC<ReportFormProps> = ({
   onSuccess,
@@ -54,6 +68,22 @@ export const ReportForm: React.FC<ReportFormProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedReport, setSubmittedReport] = useState<CreateReportResponse | null>(null);
+
+  const formDataRef = useRef<CreateReportFormData>(formData);
+  formDataRef.current = formData;
+  const geoRequestSeqRef = useRef(0);
+  const [isLookingUpArea, setIsLookingUpArea] = useState(false);
+  const [areaStatusMessage, setAreaStatusMessage] = useState<string | null>(null);
+  const [areaErrorMessage, setAreaErrorMessage] = useState<string | null>(null);
+  const [areaAttribution, setAreaAttribution] = useState<string | null>(null);
+  const [pendingAreaSuggestion, setPendingAreaSuggestion] =
+    useState<PendingAreaSuggestion | null>(null);
+
+  useEffect(() => {
+    return () => {
+      geoRequestSeqRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,7 +188,161 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     }
   };
 
+  const clearAreaLookupState = () => {
+    geoRequestSeqRef.current += 1;
+    setIsLookingUpArea(false);
+    setAreaStatusMessage(null);
+    setAreaErrorMessage(null);
+    setAreaAttribution(null);
+    setPendingAreaSuggestion(null);
+  };
+
+  const applyReverseGeocodeResult = (res: ReverseGeocodeResponse) => {
+    setAreaAttribution(res.attribution || null);
+
+    if (!res.in_india) {
+      setPendingAreaSuggestion(null);
+      setAreaStatusMessage(GEO_OUTSIDE_INDIA_MSG);
+      return;
+    }
+
+    const rawStateCode = res.state_code ? res.state_code.trim().toUpperCase() : '';
+    const validStateCode = rawStateCode && getStateName(rawStateCode) ? rawStateCode : '';
+    const detectedCity = (res.city || '').trim();
+    const detectedLocality = (res.locality || '').trim();
+
+    const current = formDataRef.current;
+    const nextFields: Partial<CreateReportFormData> = {};
+    let filledAny = false;
+    let hasDifference = false;
+
+    if (validStateCode) {
+      if (!current.state_code.trim()) {
+        nextFields.state_code = validStateCode;
+        filledAny = true;
+      } else if (current.state_code.trim().toUpperCase() !== validStateCode) {
+        hasDifference = true;
+      }
+    }
+
+    if (detectedCity) {
+      if (!current.city.trim()) {
+        nextFields.city = detectedCity;
+        filledAny = true;
+      } else if (current.city.trim().toLowerCase() !== detectedCity.toLowerCase()) {
+        hasDifference = true;
+      }
+    }
+
+    if (detectedLocality) {
+      if (!current.locality.trim()) {
+        nextFields.locality = detectedLocality;
+        filledAny = true;
+      } else if (current.locality.trim().toLowerCase() !== detectedLocality.toLowerCase()) {
+        hasDifference = true;
+      }
+    }
+
+    if (filledAny) {
+      setFormData((prev) => ({ ...prev, ...nextFields }));
+      if (nextFields.locality || nextFields.city) {
+        setErrors((prev) => ({
+          ...prev,
+          ...(nextFields.locality ? { locality: '' } : {}),
+          ...(nextFields.city ? { city: '' } : {}),
+        }));
+      }
+      setAreaStatusMessage(GEO_FILLED_MSG);
+    } else {
+      setAreaStatusMessage(null);
+    }
+
+    if (hasDifference) {
+      const stateDisplay = validStateCode
+        ? getStateName(validStateCode) || (res.state_name || '').trim()
+        : '';
+      const displayParts: string[] = [];
+      if (detectedLocality) displayParts.push(detectedLocality);
+      if (
+        detectedCity &&
+        detectedCity.toLowerCase() !== detectedLocality.toLowerCase() &&
+        !detectedLocality.toLowerCase().includes(detectedCity.toLowerCase())
+      ) {
+        displayParts.push(detectedCity);
+      }
+      const placeText = displayParts.join(', ');
+      const label = [placeText, stateDisplay].filter(Boolean).join(' · ');
+
+      if (label) {
+        setPendingAreaSuggestion({
+          state_code: validStateCode,
+          city: detectedCity,
+          locality: detectedLocality,
+          label,
+        });
+      } else {
+        setPendingAreaSuggestion(null);
+      }
+    } else {
+      setPendingAreaSuggestion(null);
+    }
+  };
+
+  const handleLocationChange = (lat: number | null, lng: number | null) => {
+    setFormData((prev) => ({ ...prev, latitude: lat, longitude: lng }));
+
+    if (lat === null || lng === null) {
+      clearAreaLookupState();
+      return;
+    }
+
+    const seq = ++geoRequestSeqRef.current;
+    setIsLookingUpArea(true);
+    setAreaStatusMessage(null);
+    setAreaErrorMessage(null);
+    setAreaAttribution(null);
+    setPendingAreaSuggestion(null);
+
+    getReverseGeocode(lat, lng)
+      .then((res) => {
+        if (seq !== geoRequestSeqRef.current) return;
+        setIsLookingUpArea(false);
+        applyReverseGeocodeResult(res);
+      })
+      .catch(() => {
+        if (seq !== geoRequestSeqRef.current) return;
+        setIsLookingUpArea(false);
+        setAreaStatusMessage(null);
+        setPendingAreaSuggestion(null);
+        setAreaErrorMessage(GEO_MANUAL_FALLBACK_MSG);
+      });
+  };
+
+  const handleApplyAreaSuggestion = () => {
+    if (!pendingAreaSuggestion) return;
+    setFormData((prev) => ({
+      ...prev,
+      ...(pendingAreaSuggestion.state_code
+        ? { state_code: pendingAreaSuggestion.state_code }
+        : {}),
+      ...(pendingAreaSuggestion.city ? { city: pendingAreaSuggestion.city } : {}),
+      ...(pendingAreaSuggestion.locality
+        ? { locality: pendingAreaSuggestion.locality }
+        : {}),
+    }));
+    if (pendingAreaSuggestion.locality || pendingAreaSuggestion.city) {
+      setErrors((prev) => ({
+        ...prev,
+        ...(pendingAreaSuggestion.locality ? { locality: '' } : {}),
+        ...(pendingAreaSuggestion.city ? { city: '' } : {}),
+      }));
+    }
+    setPendingAreaSuggestion(null);
+    setAreaStatusMessage(GEO_FILLED_MSG);
+  };
+
   const handleResetForm = () => {
+    clearAreaLookupState();
     setFormData({
       image: null,
       description: '',
@@ -568,7 +752,19 @@ export const ReportForm: React.FC<ReportFormProps> = ({
             <LocationPicker
               latitude={formData.latitude}
               longitude={formData.longitude}
-              onChange={(lat, lng) => setFormData({ ...formData, latitude: lat, longitude: lng })}
+              onChange={handleLocationChange}
+              isLookingUpArea={isLookingUpArea}
+              areaStatusMessage={areaStatusMessage}
+              areaErrorMessage={areaErrorMessage}
+              areaAttribution={areaAttribution}
+              areaSuggestion={
+                pendingAreaSuggestion
+                  ? {
+                      label: pendingAreaSuggestion.label,
+                      onApply: handleApplyAreaSuggestion,
+                    }
+                  : null
+              }
             />
           </Card>
 

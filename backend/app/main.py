@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes.health import router as health_router
 from app.api.routes.jurisdictions import router as jurisdictions_router
 from app.api.routes.me import router as me_router
+from app.api.routes.geo import router as geo_router
 from app.api.routes.reports import router as reports_router
 from app.core.analysis_concurrency import AnalysisInFlightRegistry
 from app.core.errors import install_exception_handlers, new_request_id
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports_router, prefix=resolved_settings.api_v1_prefix)
     app.include_router(jurisdictions_router, prefix=resolved_settings.api_v1_prefix)
     app.include_router(me_router, prefix=resolved_settings.api_v1_prefix)
+    app.include_router(geo_router, prefix=resolved_settings.api_v1_prefix)
     return app
 
 

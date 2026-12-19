@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     report_evidence_signed_url_ttl_seconds: PositiveInt = 300
     cors_origins: list[str] = Field(default_factory=list)
 
+    # D-012 reverse geocoding (OpenStreetMap Nominatim). Must identify the app; never
+    # put a personal email here.
+    geocoder_user_agent: str = "NigraniAI/0.1 (independent citizen reporting MVP)"
+
     # Complaint destinations live in the Supabase authority_contacts table (migration 0004),
     # not in environment variables.
 

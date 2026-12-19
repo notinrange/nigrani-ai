@@ -31,6 +31,7 @@ import {
 } from '../types/social';
 import {
   JurisdictionsResponse,
+  ReverseGeocodeResponse,
   getStateName,
 } from '../types/jurisdiction';
 
@@ -212,6 +213,73 @@ export async function getJurisdictions(): Promise<JurisdictionsResponse> {
   }
 
   const result: JurisdictionsResponse = await response.json();
+  return result;
+}
+
+/**
+ * Suggest state, city and locality from approximate GPS coordinates.
+ * GET /api/v1/geo/reverse?lat=...&lon=... (public, no token, no Authorization header)
+ */
+export async function getReverseGeocode(
+  lat: number,
+  lon: number
+): Promise<ReverseGeocodeResponse> {
+  const endpoint = buildApiUrl(
+    `/geo/reverse?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lon))}`
+  );
+  const manualFallback = "Couldn't look up your area. Please type it in.";
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+  } catch {
+    throw new ApiError(manualFallback, 0, 'NETWORK_ERROR');
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 503 || errorCode === 'GEOCODING_UNAVAILABLE') {
+      throw new ApiError(
+        manualFallback,
+        503,
+        errorCode || 'GEOCODING_UNAVAILABLE'
+      );
+    }
+
+    if (response.status === 422 || errorCode === 'VALIDATION_ERROR') {
+      throw new ApiError(
+        friendlyMessage(errorMessage, manualFallback),
+        422,
+        errorCode || 'VALIDATION_ERROR'
+      );
+    }
+
+    throw new ApiError(
+      friendlyMessage(errorMessage, manualFallback),
+      response.status,
+      errorCode
+    );
+  }
+
+  const result: ReverseGeocodeResponse = await response.json();
   return result;
 }
 

@@ -226,6 +226,37 @@ coverage only, never contact values. National (`IN`) contacts are not listed.
 let the resident pick a state that is not listed (any valid `state_code`) or leave
 it empty; routing then offers only what exists. Errors: `503` `REPORT_RETRIEVAL_FAILED`.
 
+## `GET /api/v1/geo/reverse?lat=<float>&lon=<float>`
+
+Public, no token (D-012). Suggests state, city and locality for GPS coordinates
+using OpenStreetMap Nominatim, so the report form can prefill them. The resident
+must be able to see and edit the suggestion before submitting.
+
+- The backend rounds coordinates to 3 decimals (~110 m) before calling Nominatim;
+  the browser never calls OSM. Coordinates are not logged or stored by this endpoint.
+- At most 1 upstream request per second (requests queue briefly); results are cached
+  in memory by rounded point.
+- The UI must show the `attribution` text near the suggestion.
+
+Response `200`:
+
+```json
+{
+  "in_india": true,
+  "state_code": "DL",
+  "state_name": "Delhi",
+  "city": "Delhi",
+  "locality": "Bhalswa Dairy, North West Delhi",
+  "attribution": "© OpenStreetMap contributors"
+}
+```
+
+`state_code` uses the same codes as `POST /reports` (null if the state is not
+recognised). Postcode, road and house details are never returned. Outside India:
+`in_india: false` and all place fields null. Errors: `422` `VALIDATION_ERROR`
+(missing/out-of-range/non-finite lat/lon); `503` `GEOCODING_UNAVAILABLE` (enter
+the location manually).
+
 ## `POST /api/v1/reports/{report_id}/complaint-draft`
 
 Implemented in M3.1/M3.2. Requires `X-Report-Access-Token` and a `COMPLETED`

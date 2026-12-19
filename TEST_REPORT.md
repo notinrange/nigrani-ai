@@ -820,3 +820,19 @@ npm test          -> 8 files, 93 passed
 npm run build     -> passed
 ```
 Fixes: clipboard write before opening the authority page (focus loss); share card pre-generated so navigator.share runs directly in the tap (Safari).
+
+## M4.13 reverse geocoding backend (2026-12-19, Claude Code)
+```text
+AI_PROVIDER=mock python -m pytest -q -> 216 passed
+```
+Covered: Delhi address parsing (no postcode/road returned); state name aliases; outside India; rounding to ~110 m and cache (one upstream call); 1 req/s limiter; upstream failure -> 503; HTTP validation (range, NaN, missing) and generic User-Agent without email.
+Not run: live Nominatim request.
+
+Live check (owner, 2026-12-19): `GET /api/v1/geo/reverse?lat=28.6129&lon=77.2295` -> `in_india: true, state_code: DL, city: New Delhi, locality: Central Vista, New Delhi`. Follow-up fix: district no longer repeated when it equals the city (217 passed).
+
+## FE-9 verification (2026-12-19, Claude Code)
+```text
+npm run typecheck -> 0 errors
+npm test          -> 9 files, 102 passed (after test-only status-region fix)
+npm run build     -> passed
+```

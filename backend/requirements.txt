@@ -10,6 +10,8 @@ Pillow>=10,<13
 google-adk==2.14.0
 google-genai==2.34.0
 
-# Test dependencies
+# HTTP client: reverse geocoding (D-012) and tests
 httpx>=0.27,<1
+
+# Test dependencies
 pytest>=8,<9

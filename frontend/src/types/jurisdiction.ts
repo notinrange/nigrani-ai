@@ -14,6 +14,19 @@ export interface JurisdictionsResponse {
   states: JurisdictionState[];
 }
 
+/**
+ * Response from GET /api/v1/geo/reverse?lat=...&lon=... (public, no token).
+ * Matches API_CONTRACT.md exactly.
+ */
+export interface ReverseGeocodeResponse {
+  in_india: boolean;
+  state_code: string | null;
+  state_name: string | null;
+  city: string | null;
+  locality: string | null;
+  attribution: string;
+}
+
 export const INDIAN_STATE_NAMES: Record<string, string> = {
   AN: 'Andaman and Nicobar Islands',
   AP: 'Andhra Pradesh',
