@@ -13,6 +13,7 @@ from app.core.errors import (
     IdempotencyKeyDatabaseConflict,
     ReportPersistenceError,
     ReportRetrievalError,
+    SocialDraftPersistenceError,
 )
 
 
@@ -404,6 +405,56 @@ class SupabaseReportRepository:
         if not isinstance(data, list):
             raise ReportRetrievalError()
         return [row for row in data if isinstance(row, dict)]
+
+    # --- M4 social drafts ------------------------------------------------------------
+
+    def get_social_context(self, report_id: str) -> dict[str, Any] | None:
+        """Reviewed summary plus contact values, used only to scrub them from public text."""
+
+        try:
+            response = (
+                self._client.table("reports")
+                .select("resident_description, contact_name, contact_email, contact_phone")
+                .eq("id", report_id)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+        data = response.data
+        if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+            return None
+        return data[0]
+
+    def get_latest_reviewed_category(self, report_id: str) -> str | None:
+        try:
+            response = (
+                self._client.table("report_events")
+                .select("metadata_safe, created_at")
+                .eq("report_id", report_id)
+                .eq("event_type", "COMPLAINT_DRAFT_READY")
+                .order("created_at", desc=True)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+        data = response.data
+        if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+            return None
+        metadata = data[0].get("metadata_safe")
+        category = metadata.get("reviewed_category") if isinstance(metadata, dict) else None
+        return category if isinstance(category, str) else None
+
+    def mark_public_sharing_consent(self, report_id: str, at: str) -> None:
+        """Record the first separate public-sharing consent time; never overwrite it."""
+
+        try:
+            self._client.table("reports").update({"consent_public_sharing_at": at}).eq(
+                "id", report_id
+            ).is_("consent_public_sharing_at", "null").execute()
+        except Exception as exc:
+            raise SocialDraftPersistenceError() from exc
 
     @staticmethod
     def _one_row(data: Any, error: type[Exception]) -> dict[str, Any]:

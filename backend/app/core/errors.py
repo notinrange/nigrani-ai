@@ -318,6 +318,33 @@ class HandoffPersistenceError(AppError):
         )
 
 
+class PublicSharingConsentRequiredError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="PUBLIC_SHARING_CONSENT_REQUIRED",
+            message="Separate consent to public sharing is required before a social post draft is prepared.",
+            status_code=422,
+        )
+
+
+class ReviewRequiredError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="REVIEW_REQUIRED",
+            message="Review the assessment and prepare a complaint draft before preparing a social post.",
+            status_code=409,
+        )
+
+
+class SocialDraftPersistenceError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="SOCIAL_DRAFT_PERSISTENCE_FAILED",
+            message="The social post draft could not be recorded.",
+            status_code=503,
+        )
+
+
 def request_id_for(request: Request) -> str:
     return getattr(request.state, "request_id", "unknown")
 

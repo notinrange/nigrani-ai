@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-19
 **Pack version:** v2 — Supabase + social draft + free deployment plan
-**Project state:** M0–M2 done and live-verified; M3.1-M3.6 backend done; FE-2 done; frontend FE-3 next (see §0.1). Inspect code before claiming any implementation.
+**Project state:** M0–M2 done and live-verified; M3 done (BE+FE); M4.1/M4.2 backend done; frontend FE-4 next (see §0.1). Inspect code before claiming any implementation.
 **Target:** Buildathon submission by 2026-11-13 23:59 IST.
 **Owners (since 2026-12-19):** Claude Code = project lead + backend/Supabase/AI/integration + verification of frontend work; Antigravity = frontend/UI (prompts written by Claude Code, relayed by Rahul). Codex removed from the plan; older log entries naming Codex are history. Do not have both agents edit the same files concurrently.
 
@@ -34,35 +34,29 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Never put the report access token in a URL, log or rendered text.
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
-**Task ID: FE-3 — M3.6 frontend: handoff buttons, truthful per-channel status, self-reported confirmation**
-**Status:** READY (backend endpoints implemented and tested 2026-12-19)
-**Read also:** `API_CONTRACT.md` sections `POST /api/v1/reports/{report_id}/handoff`, `GET /api/v1/reports/{report_id}/submissions`, `POST /api/v1/reports/{report_id}/submission-confirmation`; `ROUTING_AND_SUBMISSION.md` §2–4 and §7.
+**Task ID: FE-4 — M4.3: social post draft preview with separate public-sharing consent**
+**Status:** READY (backend endpoint implemented and tested 2026-12-19)
+**Read also:** `API_CONTRACT.md` section `POST /api/v1/reports/{report_id}/social-drafts`; `ROUTING_AND_SUBMISSION.md` §5; `SECURITY_PRIVACY.md` "Public sharing".
 
-Builds on FE-2 (`ComplaintPreview.tsx`). Keep FE-2 behaviour and tests passing.
+Keep FE-1..FE-3 behaviour and tests passing.
 
 1. **Types + API client**
-   - `frontend/src/types/handoff.ts` matching the contract exactly: `HandoffRequest {channel, subject, body, user_approved}`, `HandoffResponse` (all fields: `submission_id, channel, kind, status, destination, compose_url|null, fallback_url|null, official_url|null, copy_text, attachment_instruction, next_step, created_at`), `HandoffStatus` (`'COMPOSE_OPENED' | 'PORTAL_OPENED' | 'USER_CONFIRMED_SENT' | 'USER_CONFIRMED_SUBMITTED'`), `SubmissionConfirmationRequest {submission_id, acknowledgement_reference?}`, `SubmissionSummary`, `SubmissionListResponse`.
-   - `services/api.ts`: `createHandoff(reportId, token, body)`, `confirmSubmission(reportId, token, body)`, `listSubmissions(reportId, token)`. Token only in `X-Report-Access-Token`. Map errors: 401, 404 `REPORT_ACCESS_DENIED`, 404 `SUBMISSION_NOT_FOUND`, 409 `COMPLAINT_DRAFT_REQUIRED`, 409 `CHANNEL_NOT_AVAILABLE`, 409 `SUBMISSION_NOT_CONFIRMABLE`, 422 `USER_APPROVAL_REQUIRED`, 422 `VALIDATION_ERROR`, 503, network.
+   - `frontend/src/types/social.ts` matching the contract exactly: `SocialPlatform` (`'X' | 'FACEBOOK'`), `SocialDraftRequest {platform, consent_public_sharing}`, `SocialDraftResponse` (all fields: `submission_id, platform, channel, status, text, character_count, character_limit|null, public_locality, image_included, privacy_notes, publishing_note, created_at`).
+   - `services/api.ts`: `createSocialDraft(reportId, token, body)`. Token only in header. Map errors: 401, 404 `REPORT_ACCESS_DENIED`, 409 `REVIEW_REQUIRED`, 422 `PUBLIC_SHARING_CONSENT_REQUIRED`, 422 `VALIDATION_ERROR`, 503, network. Reuse the `friendlyMessage` helper for 503.
 
-2. **Approve + open handoff** (in `ComplaintPreview` or a small new `components/complaint/HandoffActions.tsx`):
-   - Checkbox "I approve this complaint text and destination" — unchecked by default. Action button disabled until a destination is selected AND approved AND subject/body are within limits (subject 1–200, body 20–5000; show counters/errors).
-   - Button label depends on the selected channel `kind`: EMAIL → "Open Gmail compose"; PORTAL → "Open official portal". Never "Send" or "Submit".
-   - On click: call `createHandoff` with the resident's *edited* subject/body and `user_approved: true`. On success open `compose_url` (email) or `official_url` (portal) with `window.open(url, '_blank', 'noopener,noreferrer')` in the same click handler. If the popup is blocked (`window.open` returns null) show the URL as a normal link the resident can tap.
-   - Email: also show a secondary link "Use my default email app instead" pointing to `fallback_url`.
-   - After success show `next_step` and `attachment_instruction` prominently, plus "Copy complaint text" (copies `copy_text`). Status text must be exactly truthful: EMAIL → "Compose opened — not sent yet"; PORTAL → "Portal opened — submit it there". Never say "sent", "submitted", "filed" or "registered" at this stage.
-   - Do not log or display the full compose URL text.
+2. **New `components/social/SocialShareSection.tsx`**, shown on the dashboard only after a complaint draft exists for the active report (i.e. after FE-2's draft step). It is optional and clearly separate from the private complaint.
+   - Heading like "Optional: public awareness post". Explain in plain words: this is public; it is posted (if at all) by a Nigrani AI operator from Nigrani AI's own account; it is not a complaint to any authority; Nigrani AI is independent and not affiliated with any government authority.
+   - Explain exactly what may be shared: broad area only, the reviewed summary with personal details removed; never name, phone, email, landmark, exact location or the photo.
+   - Platform choice: X or Facebook (radio), nothing preselected.
+   - Separate checkbox, unchecked by default: "I consent to public sharing of this incident on Nigrani AI's social accounts". The "Prepare post draft" button is disabled until a platform is chosen AND this box is ticked. This consent must be visually and logically independent of the AI-consent and complaint-approval checkboxes.
+   - On success show the **exact** `text` read-only (preserve line breaks), `public_locality`, character count as `character_count / character_limit` for X (just the count for Facebook), every `privacy_notes` item, and `publishing_note` prominently.
+   - Show "No photo will be posted" (because `image_included` is false). Do not render the evidence photo in this section.
+   - Actions: "Copy post text" (truthful copied/failed feedback like FE-2) and "Prepare for the other platform" (switches platform; still requires the consent box). No "Post", "Publish", "Share now" or social-network links/buttons. Never say "posted" or "published".
+   - Status wording: "Draft ready — not published".
 
-3. **Self-reported confirmation** — new `components/complaint/SubmissionStatusList.tsx`:
-   - On the dashboard for an active report, call `listSubmissions` and show each submission: channel label, status badge, created time.
-   - Badge wording: `COMPOSE_OPENED` "Compose opened — not sent"; `PORTAL_OPENED` "Portal opened — not submitted"; `USER_CONFIRMED_SENT` "You reported: sent"; `USER_CONFIRMED_SUBMITTED` "You reported: submitted". Always show "Self-reported by you — not an official acknowledgement" next to confirmed items.
-   - For opened items: button "I sent it" (email) / "I submitted it" (portal) → opens a small confirm step with optional "Acknowledgement / complaint number (optional)" input (max 100; letters, digits and `. / _ # : -` and spaces; must start with a letter or digit) → `confirmSubmission`. Update the list from the response.
-   - For confirmed items: allow adding/updating the acknowledgement number via the same endpoint; label it "Number you provided".
-   - Refresh the list after a new handoff.
-   - Empty list: show nothing or a neutral "No handoffs yet".
+3. **Tests (Vitest + RTL):** consent checkbox unchecked by default and gating (with platform); request body exactly `{platform, consent_public_sharing: true}`; section hidden before a complaint draft exists; exact text rendered with line breaks; X count shows `/ 280`, Facebook shows no limit; privacy notes and publishing note rendered; "No photo will be posted" shown and no `<img>` in the section; no publish/post buttons or "published" claims; copy success/failure; error message per code; no token in any URL.
 
-4. **Tests (Vitest + RTL):** approve-checkbox and destination gating; button label per kind; request body exactly matches the contract (edited subject/body, `user_approved: true`, no destination field); `window.open` called with compose_url / official_url and `noopener`; popup-blocked fallback link; truthful status text after opening (assert the words "sent"/"submitted" do NOT appear as completed claims); mailto fallback link for email only; list rendering of all 4 statuses with self-reported label; confirm flow with and without acknowledgement number; ack number validation; error message per code; no token in any URL.
-
-**Queued next (do not start):** FE-4 — social post draft preview with separate public-sharing consent, after Claude Code ships M4.1/M4.2.
+**Queued next (do not start):** FE-5 — end-to-end polish and M5.3 mobile/desktop QA after Claude Code's review.
 
 ## 1. Locked product decisions
 
@@ -130,13 +124,13 @@ Acceptance: schema-valid result; user can correct; no causal/health/legal claims
 - [x] M3.3 Antigravity: complaint preview/edit screen and destination selection. FE-2, verified by Claude Code 2026-12-19.
 - [x] M3.4 Claude Code: Gmail compose URL + `mailto` fallback; no SMTP or Gmail OAuth. Done 2026-12-19 (`POST /handoff`).
 - [x] M3.5 Claude Code: guided MCD/CM portal handoff; no automation. Done 2026-12-19 (`POST /handoff` portal channels).
-- [ ] M3.6 Both: truthful statuses; compose/portal opened != sent/submitted. Backend done 2026-12-19 (`/submission-confirmation`, `/submissions`); frontend = FE-3.
+- [x] M3.6 Both: truthful statuses; compose/portal opened != sent/submitted. FE-3 verified 2026-12-19. Backend done 2026-12-19 (`/submission-confirmation`, `/submissions`); frontend = FE-3.
 
 Acceptance: resident reviews and manually sends/submits; image attachment instructions shown.
 
 ### M4 — Social reporting draft
-- [ ] M4.1 Claude Code: social draft service for X and Facebook; no publishing API.
-- [ ] M4.2 Claude Code: require separate public-sharing consent and enforce privacy filters.
+- [x] M4.1 Claude Code: social draft service for X and Facebook; no publishing API.
+- [x] M4.2 Claude Code: require separate public-sharing consent and enforce privacy filters.
 - [ ] M4.3 Antigravity: exact social post preview, consent checkbox unchecked by default, copy/download actions.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
@@ -915,8 +909,43 @@ Blockers/assumptions:
 TASK.md updated: yes (§0.1 now FE-3)
 Next exact task: FE-3 (Antigravity) per §0.1. Then M4.1/M4.2 (Claude Code) social drafts.
 
+Date/time: 2026-12-19T14:15:00+05:30
+Agent/tool: Antigravity (implemented) + Claude Code (verified/fixed)
+Task ID: FE-3 — M3.6 frontend
+Files changed (Antigravity):
+  - frontend/src/types/handoff.ts (new); frontend/src/services/api.ts (createHandoff, confirmSubmission, listSubmissions)
+  - frontend/src/components/complaint/HandoffActions.tsx (new), SubmissionStatusList.tsx (new), ComplaintPreview.tsx
+  - frontend/src/components/dashboard/DashboardShell.tsx; tests HandoffFlow.test.tsx (new), ComplaintFlow.test.tsx, DashboardShell.test.tsx
+Claude Code review fixes:
+  - `window.open(url, '_blank', 'noopener,noreferrer')` always returns null per the HTML spec, so every successful open was reported as "browser blocked the new tab". Now opens with `'_blank'` and sets `opener = null`; blocked message only when open truly fails. Tests updated to assert both.
+  - API client 503 branches used `errorMessage || friendly`, but errorMessage always had a "Server error (503)" placeholder, so friendly text was unreachable (one failing test). Added `friendlyMessage()` and applied to analysis, complaint-draft, handoff and submissions clients.
+Commands run: `npm run typecheck`; `npm test`; `npm run build`
+Results: typecheck 0 errors; Vitest 6 files, 68/68 passed; build passed (JS 297.41 kB).
+Contract check: request bodies match; truthful statuses ("Compose opened — not sent yet", "You reported: sent", "Self-reported by you — not an official acknowledgement"); no token or compose URL in DOM.
+
+Date/time: 2026-12-19T14:30:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: M4.1 + M4.2 (backend)
+Files changed:
+  - backend/app/schemas/social.py (new), backend/app/services/social_draft.py (new)
+  - backend/app/core/errors.py, backend/app/repositories/reports.py, backend/app/api/routes/reports.py
+  - backend/tests/test_social_draft.py (new); API_CONTRACT.md, TASK.md, TEST_REPORT.md
+Implementation summary:
+  - `POST /reports/{id}/social-drafts` (X | FACEBOOK): separate `consent_public_sharing=true` required; needs a prior resident-reviewed summary/category (from complaint-draft). Template text, no model call, X ≤ 280 chars.
+  - Privacy: contact values, landmark, emails, 7+ digit numbers, links and coordinates → `[removed]`; locality reduced to digit-free parts (fallback "Delhi"); reference never included; `image_included` always false.
+  - Stores SOCIAL_READY submission, sets consent_public_sharing_at once, appends SOCIAL_DRAFT_READY event without post text. No publish endpoint; operator posts manually (M4.4/M4.5).
+Commands run:
+  - `AI_PROVIDER=mock python -m pytest -q tests/test_social_draft.py` → 20 passed
+  - `AI_PROVIDER=mock python -m pytest -q` → 187 passed
+Blockers/assumptions:
+  - Name scrubbing only covers the resident's own stored contact name; other people's names in free text cannot be detected reliably — operator review (M4.4) is the control.
+  - Live Supabase run of the endpoint not yet exercised.
+TASK.md updated: yes (§0.1 now FE-4)
+Next exact task: FE-4 (Antigravity) per §0.1. Then M5.2 backend test review and M5.3 end-to-end mock run.
+
 ## 7. Changelog
 
+- 2026-12-19: FE-3 verified (M3 complete); M4.1/M4.2 backend done; §0.1 → FE-4.
 - 2026-12-19: M3.3 (FE-2), M3.4, M3.5 and M3.6 backend done; §0.1 → FE-3.
 - 2026-12-19: Codex removed; Claude Code is lead/backend. M0.6, M3.1, M3.2 done.
 - 2026-11-08 v1: initial doc pack.

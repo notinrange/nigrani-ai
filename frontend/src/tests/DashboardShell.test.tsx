@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { DashboardShell } from '../components/dashboard/DashboardShell';
 import { StoredReportSession, ReportDetailResponse } from '../types/report';
 
@@ -22,6 +22,21 @@ describe('DashboardShell Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/submissions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ report_id: 'rep_123', submissions: [] }),
+        } as Response;
+      }
+      throw new TypeError(`Unexpected fetch in test: ${url}`);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders active report session with truthful timeline', () => {
@@ -100,11 +115,21 @@ describe('DashboardShell Component', () => {
       ],
     };
 
-    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => mockDetailResponse,
-    } as Response);
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/submissions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ report_id: mockDetailResponse.report_id, submissions: [] }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => mockDetailResponse,
+      } as Response;
+    });
 
     render(
       <DashboardShell
@@ -125,10 +150,15 @@ describe('DashboardShell Component', () => {
 
     // Check fetch was called with X-Report-Access-Token header to /reports/lookup/NG-2026-LIVE01
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(
+        fetchSpy.mock.calls.some(([url]) => String(url).includes('/reports/lookup/NG-2026-LIVE01'))
+      ).toBe(true);
     });
 
-    const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+    const lookupCall = fetchSpy.mock.calls.find(([url]) =>
+      String(url).includes('/reports/lookup/NG-2026-LIVE01')
+    )!;
+    const [calledUrl, calledInit] = lookupCall;
     expect(calledUrl).toContain('/reports/lookup/NG-2026-LIVE01');
     expect(calledInit?.method).toBe('GET');
     expect(calledInit?.headers).toEqual({
@@ -294,18 +324,23 @@ describe('DashboardShell Component', () => {
       },
     };
 
-    const fetchSpy = vi
-      .spyOn(global, 'fetch')
-      .mockResolvedValueOnce({
+    let lookupCount = 0;
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/submissions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ report_id: expiredDetailResponse.report_id, submissions: [] }),
+        } as Response;
+      }
+      lookupCount += 1;
+      return {
         ok: true,
         status: 200,
-        json: async () => expiredDetailResponse,
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => refreshedDetailResponse,
-      } as Response);
+        json: async () => (lookupCount === 1 ? expiredDetailResponse : refreshedDetailResponse),
+      } as Response;
+    });
 
     render(
       <DashboardShell
@@ -336,7 +371,9 @@ describe('DashboardShell Component', () => {
     fireEvent.click(refreshBtn);
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(
+        fetchSpy.mock.calls.filter(([url]) => String(url).includes('/reports/lookup/NG-2026-EXPPIC'))
+      ).toHaveLength(2);
     });
 
     // After refresh with fresh url, image is displayed
@@ -430,25 +467,35 @@ describe('DashboardShell Component', () => {
   });
 
   it('retrieves access token from browser session state when input is left blank', async () => {
-    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        report_id: 'rep_session_01',
-        reference: 'NG-2026-SESS01',
-        description: 'Report from session token.',
-        locality: 'Bawana',
-        submitted_at: '2026-11-08T08:00:00Z',
-        status: 'RECEIVED',
-        evidence: {
-          mime_type: 'image/jpeg',
-          size_bytes: 2048,
-          signed_url: 'https://storage.supabase.co/sess.jpg',
-          signed_url_expires_at: '2099-01-01T00:00:00Z',
-        },
-        events: [],
-      }),
-    } as Response);
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/submissions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ report_id: 'rep_session_01', submissions: [] }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          report_id: 'rep_session_01',
+          reference: 'NG-2026-SESS01',
+          description: 'Report from session token.',
+          locality: 'Bawana',
+          submitted_at: '2026-11-08T08:00:00Z',
+          status: 'RECEIVED',
+          evidence: {
+            mime_type: 'image/jpeg',
+            size_bytes: 2048,
+            signed_url: 'https://storage.supabase.co/sess.jpg',
+            signed_url_expires_at: '2099-01-01T00:00:00Z',
+          },
+          events: [],
+        }),
+      } as Response;
+    });
 
     const sessionWithToken: StoredReportSession = {
       report_id: 'rep_session_01',
@@ -475,10 +522,14 @@ describe('DashboardShell Component', () => {
     fireEvent.click(lookupBtn);
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(
+        fetchSpy.mock.calls.some(([url]) => String(url).includes('/reports/lookup/NG-2026-SESS01'))
+      ).toBe(true);
     });
 
-    const [, calledInit] = fetchSpy.mock.calls[0];
+    const [, calledInit] = fetchSpy.mock.calls.find(([url]) =>
+      String(url).includes('/reports/lookup/NG-2026-SESS01')
+    )!;
     expect(calledInit?.headers).toEqual({
       Accept: 'application/json',
       'X-Report-Access-Token': 'tok_from_session_storage',
@@ -621,11 +672,21 @@ describe('DashboardShell Component', () => {
       ],
     };
 
-    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => mockDetailResponse,
-    } as Response);
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/submissions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ report_id: mockDetailResponse.report_id, submissions: [] }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => mockDetailResponse,
+      } as Response;
+    });
 
     render(
       <DashboardShell
@@ -648,10 +709,14 @@ describe('DashboardShell Component', () => {
     fireEvent.click(lookupBtn);
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(
+        fetchSpy.mock.calls.some(([url]) => String(url).includes('/reports/lookup/NG-2026-AFTR01'))
+      ).toBe(true);
     });
 
-    const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+    const [calledUrl, calledInit] = fetchSpy.mock.calls.find(([url]) =>
+      String(url).includes('/reports/lookup/NG-2026-AFTR01')
+    )!;
     expect(calledUrl).toContain('/reports/lookup/NG-2026-AFTR01');
     expect(calledInit?.headers).toEqual({
       Accept: 'application/json',

@@ -758,3 +758,20 @@ python -m pytest -q tests/test_handoff.py  -> passed
 python -m pytest -q                        -> 167 passed
 ```
 Covered: Gmail compose URL encoding; mailto CRLF/percent encoding; email vs portal responses; destination only from settings; user approval, DRAFT_READY and configured-channel gates; safe persistence failure; strict request schema (no destination/recipient fields, no social channels); self-reported confirmation per channel; resident acknowledgement number validation and labelling; re-confirm keeps first time and adds no duplicate event; cross-report submission ids rejected; ACKNOWLEDGED/RESOLVED/CANCELLED not confirmable; list response excludes recipient/subject/body; HTTP envelopes 401/404/409/422.
+
+## FE-3 verification + M4.1/M4.2 backend (2026-12-19, Claude Code)
+
+FE-3 (Antigravity, verified/fixed):
+```text
+npm run typecheck -> 0 errors
+npm test          -> 6 files, 68 passed
+npm run build     -> passed
+```
+Fixes: popup "blocked" false positive caused by `noopener` window feature; unreachable friendly 503 messages in API client.
+
+M4.1/M4.2:
+```text
+python -m pytest -q tests/test_social_draft.py -> 20 passed
+python -m pytest -q                            -> 187 passed
+```
+Covered: separate public consent; reviewed summary/category required; scrubbing of contact values, landmark, emails, phones, links, coordinates; broad locality; X 280 limit with truncation; Facebook disclaimers; no image; SOCIAL_READY record + consent timestamp + event without post text; strict request (no client text, no publish flag); HTTP 200/401/422.

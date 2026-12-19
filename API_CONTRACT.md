@@ -338,7 +338,64 @@ the UI can show per-channel status after a page reload.
 
 ## `POST /api/v1/reports/{report_id}/social-drafts`
 
-Requires report token and separate `consent_public_sharing=true`. Request includes platform (`X` or `FACEBOOK`) and selected safe fields. Response returns a draft for preview; does not publish.
+Implemented in M4.1/M4.2. Requires `X-Report-Access-Token`, a prior
+complaint-draft (resident-reviewed summary and category) and a separate
+public-sharing consent. Draft only: no X API, no Meta Graph API, nothing is
+published. An authorised Nigrani AI operator reviews and posts manually.
+
+Request (JSON, unknown fields rejected; the client cannot supply post text):
+
+```json
+{ "platform": "X", "consent_public_sharing": true }
+```
+
+`platform` is `X` or `FACEBOOK`. `consent_public_sharing` must be `true`, else
+`422` `PUBLIC_SHARING_CONSENT_REQUIRED`. AI-processing or complaint consent never
+implies public consent.
+
+Response `200`:
+
+```json
+{
+  "submission_id": "uuid",
+  "platform": "X",
+  "channel": "CPCB_SOCIAL_X",
+  "status": "SOCIAL_READY",
+  "text": "Resident-reported concern in Bhalswa Dairy: possible garbage accumulation. ... Concerned authorities, please verify. Via Nigrani AI (independent; not a government body).",
+  "character_count": 212,
+  "character_limit": 280,
+  "public_locality": "Bhalswa Dairy",
+  "image_included": false,
+  "privacy_notes": [
+    "Your name, phone, email, landmark and exact coordinates are never included.",
+    "No photo is included: faces and number plates cannot be blurred reliably yet.",
+    "An operator reviews the text before anything is posted."
+  ],
+  "publishing_note": "Not published. A Nigrani AI operator will check accuracy, privacy and tone, then may post it manually from Nigrani AI's own account. A social post is not an official complaint or acknowledgement.",
+  "created_at": "2026-12-19T10:00:00Z"
+}
+```
+
+- Text is a fixed template built from the resident-reviewed summary and
+  category (no model call). Contact name/email/phone, landmark, emails, phone-like
+  numbers (7+ digits), links and coordinates are replaced with `[removed]`; when
+  that happens the first privacy note says so.
+- `public_locality` keeps only comma-separated locality parts with no digits
+  (drops house numbers and PIN codes), falling back to `Delhi`. The report
+  reference, landmark and coordinates are never included.
+- X text is kept within 280 characters (`character_count` is a plain character
+  count, an approximation of X's own counting). Facebook has `character_limit: null`.
+- `image_included` is always `false` in the MVP: automated face/number-plate
+  redaction is not available, so no photo is published.
+- Side effects: inserts a `report_submissions` row (`CPCB_SOCIAL_X` /
+  `CPCB_SOCIAL_FACEBOOK`, `SOCIAL_READY`, post text as body), sets
+  `reports.consent_public_sharing_at` if not already set, appends a
+  `SOCIAL_DRAFT_READY` event (no post text). Each call creates a new draft.
+- Social drafts are not returned by `GET /submissions` (private channels only).
+
+Errors: `401`; `404` `REPORT_ACCESS_DENIED`; `409` `REVIEW_REQUIRED` (no reviewed
+summary/category yet); `422` `PUBLIC_SHARING_CONSENT_REQUIRED`; `422`
+`VALIDATION_ERROR`; `503` `SOCIAL_DRAFT_PERSISTENCE_FAILED` / `REPORT_RETRIEVAL_FAILED`.
 
 ## Social publication tracking
 

@@ -29,6 +29,8 @@ from app.schemas.handoff import (
     SubmissionSummary,
 )
 from app.services.handoff import confirm_submission, create_handoff, list_submissions
+from app.schemas.social import SocialDraftRequest, SocialDraftResponse
+from app.services.social_draft import create_social_draft
 from app.schemas.report import ReportCreateForm, ReportCreateResponse
 from app.schemas.report import ReportDetailResponse
 from app.services.image_validation import validate_image_bytes
@@ -252,6 +254,36 @@ def list_submissions_route(
         return list_submissions(
             report_id=report_id,
             access_token=token,
+            settings=settings,
+            repository=repository,
+        )
+    except ReportAccessDeniedError:
+        _record_access_denial(throttle, client_key)
+        raise
+
+
+@router.post(
+    "/{report_id}/social-drafts",
+    response_model=SocialDraftResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Prepare a privacy-filtered public post draft (never published automatically)",
+)
+def create_social_draft_route(
+    request: Request,
+    report_id: str,
+    body: SocialDraftRequest,
+    access_token: Annotated[str | None, Header(alias="X-Report-Access-Token")] = None,
+    settings: Settings = Depends(get_app_settings),
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+) -> SocialDraftResponse:
+    token, client_key = _require_report_access_token(request, access_token, throttle)
+    repository, _storage = _private_report_dependencies(settings, supabase_provider)
+    try:
+        return create_social_draft(
+            report_id=report_id,
+            access_token=token,
+            request=body,
             settings=settings,
             repository=repository,
         )

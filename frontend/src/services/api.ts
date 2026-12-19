@@ -16,6 +16,13 @@ import {
   ComplaintDraftRequest,
   ComplaintDraftResponse,
 } from '../types/complaint';
+import {
+  HandoffRequest,
+  HandoffResponse,
+  SubmissionConfirmationRequest,
+  SubmissionListResponse,
+  SubmissionSummary,
+} from '../types/handoff';
 
 export class ApiError extends Error {
   code?: string;
@@ -27,6 +34,14 @@ export class ApiError extends Error {
     this.statusCode = statusCode;
     this.code = code;
   }
+}
+
+/**
+ * Prefer the backend's safe message; fall back to friendly text when only the
+ * generic status placeholder (no backend message) is available.
+ */
+function friendlyMessage(errorMessage: string, fallback: string): string {
+  return /^Server (error|returned) /.test(errorMessage) ? fallback : errorMessage;
 }
 
 const SESSION_STORAGE_KEY = 'nigrani_active_report';
@@ -444,7 +459,7 @@ export async function analyzeReport(
       errorCode === 'AI_ANALYSIS_PERSISTENCE_FAILED'
     ) {
       throw new ApiError(
-        errorMessage || 'Incident analysis service is temporarily unavailable. Please try again later.',
+        friendlyMessage(errorMessage, 'Incident analysis service is temporarily unavailable. Please try again later.'),
         503,
         errorCode || 'SERVICE_UNAVAILABLE'
       );
@@ -580,8 +595,7 @@ export async function createComplaintDraft(
       errorCode === 'REPORT_RETRIEVAL_FAILED'
     ) {
       throw new ApiError(
-        errorMessage ||
-          'The complaint draft service is temporarily unavailable. Please try again later.',
+        friendlyMessage(errorMessage, 'The complaint draft service is temporarily unavailable. Please try again later.'),
         503,
         errorCode || 'SERVICE_UNAVAILABLE'
       );
@@ -591,5 +605,372 @@ export async function createComplaintDraft(
   }
 
   const result: ComplaintDraftResponse = await response.json();
+  return result;
+}
+
+/**
+ * Create a manual handoff record (Gmail compose or guided official portal).
+ * POST /api/v1/reports/{report_id}/handoff
+ * Header: X-Report-Access-Token: <access_token>
+ * Never sends emails or automates portal submission. Never logs compose URLs.
+ */
+export async function createHandoff(
+  reportId: string,
+  accessToken: string,
+  body: HandoffRequest
+): Promise<HandoffResponse> {
+  const cleanId = (reportId || '').trim();
+  const cleanToken = (accessToken || '').trim();
+
+  if (!cleanId) {
+    throw new ApiError(
+      'Report ID is required to open a complaint handoff.',
+      400,
+      'INVALID_REPORT_ID'
+    );
+  }
+
+  if (!cleanToken) {
+    throw new ApiError(
+      'A report access token is required to open this complaint handoff. Please provide the token received upon submission.',
+      401,
+      'REPORT_ACCESS_TOKEN_REQUIRED'
+    );
+  }
+
+  const payload: HandoffRequest = {
+    channel: body.channel,
+    subject: body.subject.trim(),
+    body: body.body.trim(),
+    user_approved: body.user_approved,
+  };
+
+  let response: Response;
+  const endpoint = buildApiUrl(`/reports/${encodeURIComponent(cleanId)}/handoff`);
+
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Report-Access-Token': cleanToken,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your connection and try again.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+      throw new ApiError(
+        'Access token is required to open this handoff. Please provide the token received upon submission.',
+        401,
+        'REPORT_ACCESS_TOKEN_REQUIRED'
+      );
+    }
+
+    if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
+      throw new ApiError(
+        'Report access denied: The access token is incorrect, expired, or the report does not exist. (Access tokens expire after a limited period; 30 days by default.)',
+        404,
+        'REPORT_ACCESS_DENIED'
+      );
+    }
+
+    if (errorCode === 'COMPLAINT_DRAFT_REQUIRED') {
+      throw new ApiError(
+        'Prepare a complaint draft before opening a handoff destination.',
+        409,
+        'COMPLAINT_DRAFT_REQUIRED'
+      );
+    }
+
+    if (errorCode === 'CHANNEL_NOT_AVAILABLE') {
+      throw new ApiError(
+        'This destination is not currently available. Please choose another verified option.',
+        409,
+        'CHANNEL_NOT_AVAILABLE'
+      );
+    }
+
+    if (errorCode === 'USER_APPROVAL_REQUIRED') {
+      throw new ApiError(
+        'Please approve the complaint text and destination before opening.',
+        422,
+        'USER_APPROVAL_REQUIRED'
+      );
+    }
+
+    if (response.status === 422 || errorCode === 'VALIDATION_ERROR') {
+      throw new ApiError(
+        errorMessage ||
+          'Please check the subject (1 to 200 characters) and body (20 to 5000 characters) and try again.',
+        422,
+        errorCode || 'VALIDATION_ERROR'
+      );
+    }
+
+    if (response.status === 503 || errorCode === 'HANDOFF_PERSISTENCE_FAILED') {
+      throw new ApiError(
+        friendlyMessage(errorMessage, 'The handoff service is temporarily unavailable. Please try again later.'),
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: HandoffResponse = await response.json();
+  return result;
+}
+
+/**
+ * List private per-channel handoff statuses for this report.
+ * GET /api/v1/reports/{report_id}/submissions
+ * Header: X-Report-Access-Token: <access_token>
+ */
+export async function listSubmissions(
+  reportId: string,
+  accessToken: string
+): Promise<SubmissionListResponse> {
+  const cleanId = (reportId || '').trim();
+  const cleanToken = (accessToken || '').trim();
+
+  if (!cleanId) {
+    throw new ApiError(
+      'Report ID is required to load handoff statuses.',
+      400,
+      'INVALID_REPORT_ID'
+    );
+  }
+
+  if (!cleanToken) {
+    throw new ApiError(
+      'A report access token is required to load handoff statuses.',
+      401,
+      'REPORT_ACCESS_TOKEN_REQUIRED'
+    );
+  }
+
+  let response: Response;
+  const endpoint = buildApiUrl(`/reports/${encodeURIComponent(cleanId)}/submissions`);
+
+  try {
+    response = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'X-Report-Access-Token': cleanToken,
+      },
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your connection and try again.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+      throw new ApiError(
+        'Access token is required to view handoff statuses.',
+        401,
+        'REPORT_ACCESS_TOKEN_REQUIRED'
+      );
+    }
+
+    if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
+      throw new ApiError(
+        'Report access denied: The access token is incorrect, expired, or the report does not exist. (Access tokens expire after a limited period; 30 days by default.)',
+        404,
+        'REPORT_ACCESS_DENIED'
+      );
+    }
+
+    if (response.status === 503 || errorCode === 'REPORT_RETRIEVAL_FAILED') {
+      throw new ApiError(
+        friendlyMessage(errorMessage, 'Handoff statuses are temporarily unavailable. Please try again later.'),
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: SubmissionListResponse = await response.json();
+  return result;
+}
+
+/**
+ * Record self-reported confirmation that the resident sent/submitted a handoff,
+ * or add/update an optional resident-provided acknowledgement number.
+ * POST /api/v1/reports/{report_id}/submission-confirmation
+ * Header: X-Report-Access-Token: <access_token>
+ */
+export async function confirmSubmission(
+  reportId: string,
+  accessToken: string,
+  body: SubmissionConfirmationRequest
+): Promise<SubmissionSummary> {
+  const cleanId = (reportId || '').trim();
+  const cleanToken = (accessToken || '').trim();
+
+  if (!cleanId) {
+    throw new ApiError(
+      'Report ID is required to confirm a handoff.',
+      400,
+      'INVALID_REPORT_ID'
+    );
+  }
+
+  if (!cleanToken) {
+    throw new ApiError(
+      'A report access token is required to confirm a handoff.',
+      401,
+      'REPORT_ACCESS_TOKEN_REQUIRED'
+    );
+  }
+
+  const ack = body.acknowledgement_reference?.trim();
+  const payload: SubmissionConfirmationRequest = {
+    submission_id: body.submission_id.trim(),
+    ...(ack ? { acknowledgement_reference: ack } : {}),
+  };
+
+  let response: Response;
+  const endpoint = buildApiUrl(
+    `/reports/${encodeURIComponent(cleanId)}/submission-confirmation`
+  );
+
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Report-Access-Token': cleanToken,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your connection and try again.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+      throw new ApiError(
+        'Access token is required to confirm this handoff.',
+        401,
+        'REPORT_ACCESS_TOKEN_REQUIRED'
+      );
+    }
+
+    if (errorCode === 'SUBMISSION_NOT_FOUND') {
+      throw new ApiError(
+        'This handoff record could not be found for your report.',
+        404,
+        'SUBMISSION_NOT_FOUND'
+      );
+    }
+
+    if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
+      throw new ApiError(
+        'Report access denied: The access token is incorrect, expired, or the report does not exist. (Access tokens expire after a limited period; 30 days by default.)',
+        404,
+        'REPORT_ACCESS_DENIED'
+      );
+    }
+
+    if (errorCode === 'SUBMISSION_NOT_CONFIRMABLE') {
+      throw new ApiError(
+        'This handoff cannot be confirmed in its current state.',
+        409,
+        'SUBMISSION_NOT_CONFIRMABLE'
+      );
+    }
+
+    if (response.status === 422 || errorCode === 'VALIDATION_ERROR') {
+      throw new ApiError(
+        errorMessage ||
+          'Check the complaint number format (up to 100 characters, starting with a letter or digit).',
+        422,
+        errorCode || 'VALIDATION_ERROR'
+      );
+    }
+
+    if (response.status === 503 || errorCode === 'HANDOFF_PERSISTENCE_FAILED') {
+      throw new ApiError(
+        errorMessage ||
+          'Could not save your confirmation right now. Please try again later.',
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: SubmissionSummary = await response.json();
   return result;
 }

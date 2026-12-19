@@ -16,13 +16,24 @@ import {
   ComplaintChannel,
   ComplaintDraftResponse,
 } from '../../types/complaint';
+import { HandoffResponse } from '../../types/handoff';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
+import {
+  BODY_MAX_CHARS,
+  BODY_MIN_CHARS,
+  HandoffActions,
+  SUBJECT_MAX_CHARS,
+  SUBJECT_MIN_CHARS,
+} from './HandoffActions';
 
 export interface ComplaintPreviewProps {
   draftResponse: ComplaintDraftResponse;
   onEditReview: () => void;
+  reportId?: string | null;
+  accessToken?: string | null;
+  onHandoffCreated?: (handoff: HandoffResponse) => void;
   className?: string;
 }
 
@@ -47,6 +58,9 @@ function getInitialSelectedChannel(
 export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
   draftResponse,
   onEditReview,
+  reportId = null,
+  accessToken = null,
+  onHandoffCreated,
   className = '',
 }) => {
   const [selectedChannel, setSelectedChannel] = useState<ComplaintChannel | ''>(
@@ -55,6 +69,7 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
   const [subject, setSubject] = useState<string>(draftResponse.draft.subject);
   const [body, setBody] = useState<string>(draftResponse.draft.body);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [hasHandoffResult, setHasHandoffResult] = useState(false);
   const copied = copyState === 'copied';
 
   useEffect(() => {
@@ -62,6 +77,7 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
     setSubject(draftResponse.draft.subject);
     setBody(draftResponse.draft.body);
     setCopyState('idle');
+    setHasHandoffResult(false);
   }, [draftResponse]);
 
   const handleCopyComplaintText = async () => {
@@ -91,6 +107,32 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
   const needsManualReview =
     draftResponse.route.status === 'NEEDS_MANUAL_REVIEW';
   const hasChannels = draftResponse.channels.length > 0;
+  const selectedOption = selectedChannel
+    ? draftResponse.channels.find((c) => c.channel === selectedChannel) ?? null
+    : null;
+  const canRenderHandoff = Boolean(
+    hasChannels &&
+      reportId &&
+      reportId.trim() &&
+      accessToken &&
+      accessToken.trim() &&
+      onHandoffCreated
+  );
+
+  const trimmedSubjectLength = subject.trim().length;
+  const trimmedBodyLength = body.trim().length;
+  const subjectError =
+    trimmedSubjectLength < SUBJECT_MIN_CHARS
+      ? 'Subject is required (1 to 200 characters).'
+      : trimmedSubjectLength > SUBJECT_MAX_CHARS
+      ? `Subject exceeds ${SUBJECT_MAX_CHARS} characters (${trimmedSubjectLength}/${SUBJECT_MAX_CHARS}).`
+      : null;
+  const bodyError =
+    trimmedBodyLength < BODY_MIN_CHARS
+      ? `Body is too short (${trimmedBodyLength}/${BODY_MIN_CHARS} characters minimum).`
+      : trimmedBodyLength > BODY_MAX_CHARS
+      ? `Body exceeds ${BODY_MAX_CHARS} characters (${trimmedBodyLength}/${BODY_MAX_CHARS}).`
+      : null;
 
   return (
     <Card className={`p-4 sm:p-6 border-slate-200/90 bg-white space-y-5 ${className}`}>
@@ -218,35 +260,91 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
       {/* Editable Subject & Body */}
       <div className="space-y-4">
         <div className="min-w-0">
-          <label
-            htmlFor="complaint-subject"
-            className="block text-sm font-semibold text-slate-800 mb-1.5"
-          >
-            Complaint Subject
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+            <label
+              htmlFor="complaint-subject"
+              className="block text-sm font-semibold text-slate-800"
+            >
+              Complaint Subject
+            </label>
+            <span
+              className={`text-xs font-mono ${
+                trimmedSubjectLength > SUBJECT_MAX_CHARS
+                  ? 'text-rose-600 font-bold'
+                  : trimmedSubjectLength < SUBJECT_MIN_CHARS
+                  ? 'text-slate-400'
+                  : 'text-slate-500'
+              }`}
+            >
+              {trimmedSubjectLength}/{SUBJECT_MAX_CHARS} chars
+            </span>
+          </div>
           <input
             id="complaint-subject"
             type="text"
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
+            aria-invalid={Boolean(subjectError) || undefined}
+            aria-describedby={subjectError ? 'complaint-subject-error' : undefined}
+            className={`w-full px-3.5 py-2.5 text-sm rounded-lg border bg-white focus:ring-1 ${
+              subjectError
+                ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500'
+                : 'border-slate-300 focus:border-brand-500 focus:ring-brand-500'
+            }`}
           />
+          {subjectError && (
+            <p
+              id="complaint-subject-error"
+              role="alert"
+              className="text-xs text-rose-600 mt-1 font-medium"
+            >
+              {subjectError}
+            </p>
+          )}
         </div>
 
         <div className="min-w-0">
-          <label
-            htmlFor="complaint-body"
-            className="block text-sm font-semibold text-slate-800 mb-1.5"
-          >
-            Complaint Body
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+            <label
+              htmlFor="complaint-body"
+              className="block text-sm font-semibold text-slate-800"
+            >
+              Complaint Body
+            </label>
+            <span
+              className={`text-xs font-mono ${
+                trimmedBodyLength > BODY_MAX_CHARS
+                  ? 'text-rose-600 font-bold'
+                  : trimmedBodyLength < BODY_MIN_CHARS
+                  ? 'text-slate-400'
+                  : 'text-slate-500'
+              }`}
+            >
+              {trimmedBodyLength}/{BODY_MAX_CHARS} chars
+            </span>
+          </div>
           <textarea
             id="complaint-body"
             rows={10}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500 font-sans leading-relaxed"
+            aria-invalid={Boolean(bodyError) || undefined}
+            aria-describedby={bodyError ? 'complaint-body-error' : undefined}
+            className={`w-full px-3.5 py-2.5 text-sm rounded-lg border bg-white focus:ring-1 font-sans leading-relaxed ${
+              bodyError
+                ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500'
+                : 'border-slate-300 focus:border-brand-500 focus:ring-brand-500'
+            }`}
           />
+          {bodyError && (
+            <p
+              id="complaint-body-error"
+              role="alert"
+              className="text-xs text-rose-600 mt-1 font-medium"
+            >
+              {bodyError}
+            </p>
+          )}
         </div>
       </div>
 
@@ -275,22 +373,37 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
         </p>
       </div>
 
-      {/* Actions: Copy complaint text & Edit review only (no handoff/send/submit buttons in FE-2) */}
+      {/* Manual Handoff Approval & Open Action (FE-3) */}
+      {canRenderHandoff && reportId && accessToken && onHandoffCreated && (
+        <HandoffActions
+          reportId={reportId}
+          accessToken={accessToken}
+          selectedOption={selectedOption}
+          subject={subject}
+          body={body}
+          onHandoffCreated={onHandoffCreated}
+          onResultVisibilityChange={setHasHandoffResult}
+        />
+      )}
+
+      {/* Actions: Copy complaint text (hidden once HandoffActions displays its copy button) & Edit review */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2 border-t border-slate-100">
-        <Button
-          type="button"
-          variant="primary"
-          size="md"
-          onClick={handleCopyComplaintText}
-          leftIcon={
-            copied
-              ? <Check className="w-4 h-4" aria-hidden="true" />
-              : <Copy className="w-4 h-4" aria-hidden="true" />
-          }
-          className="w-full sm:w-auto"
-        >
-          {copied ? 'Copied complaint text' : 'Copy complaint text'}
-        </Button>
+        {!hasHandoffResult && (
+          <Button
+            type="button"
+            variant={canRenderHandoff ? 'secondary' : 'primary'}
+            size="md"
+            onClick={handleCopyComplaintText}
+            leftIcon={
+              copied
+                ? <Check className="w-4 h-4" aria-hidden="true" />
+                : <Copy className="w-4 h-4" aria-hidden="true" />
+            }
+            className="w-full sm:w-auto"
+          >
+            {copied ? 'Copied complaint text' : 'Copy complaint text'}
+          </Button>
+        )}
 
         <Button
           type="button"
@@ -303,15 +416,17 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
           Edit review
         </Button>
 
-        <span
-          role="status"
-          aria-live="polite"
-          className={copyState === 'failed' ? 'text-xs text-rose-700' : 'sr-only'}
-        >
-          {copyState === 'copied' && 'Complaint text copied to clipboard.'}
-          {copyState === 'failed' &&
-            'Copy failed. Select the subject and body above and copy them manually.'}
-        </span>
+        {!hasHandoffResult && (
+          <span
+            role="status"
+            aria-live="polite"
+            className={copyState === 'failed' ? 'text-xs text-rose-700' : 'sr-only'}
+          >
+            {copyState === 'copied' && 'Complaint text copied to clipboard.'}
+            {copyState === 'failed' &&
+              'Copy failed. Select the subject and body above and copy them manually.'}
+          </span>
+        )}
       </div>
     </Card>
   );

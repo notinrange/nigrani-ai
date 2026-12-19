@@ -121,11 +121,21 @@ describe('FE-2 Complaint Flow (AssessmentReviewForm & ComplaintPreview)', () => 
   });
 
   it('submits exact contract request body with changed category and no extra fields', async () => {
-    const fetchSpy = vi.fn().mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => mockSuggestedDraft,
-    } as Response);
+    const fetchSpy = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ report_id: mockReportId, submissions: [] }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => mockSuggestedDraft,
+      } as Response;
+    });
     vi.stubGlobal('fetch', fetchSpy);
 
     const onDraftCreated = vi.fn();
@@ -454,11 +464,21 @@ describe('FE-2 Complaint Flow (AssessmentReviewForm & ComplaintPreview)', () => 
   });
 
   it('wires DashboardShell review -> preview -> Edit review while keeping edited values', async () => {
-    const fetchSpy = vi.fn().mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => mockSuggestedDraft,
-    } as Response);
+    const fetchSpy = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/submissions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ report_id: mockReportId, submissions: [] }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => mockSuggestedDraft,
+      } as Response;
+    });
     vi.stubGlobal('fetch', fetchSpy);
 
     const sessionWithAnalysis: StoredReportSession = {

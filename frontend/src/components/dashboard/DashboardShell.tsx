@@ -20,6 +20,7 @@ import {
 } from '../../types/complaint';
 import { AssessmentReviewForm } from '../complaint/AssessmentReviewForm';
 import { ComplaintPreview } from '../complaint/ComplaintPreview';
+import { SubmissionStatusList } from '../complaint/SubmissionStatusList';
 import { ReportDetailsCard } from './ReportDetailsCard';
 import { ReportTimeline } from './ReportTimeline';
 import { ReportLookupForm, LookupError } from './ReportLookupForm';
@@ -58,6 +59,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const [complaintDraft, setComplaintDraft] = useState<ComplaintDraftResponse | null>(null);
   const [reviewValues, setReviewValues] = useState<ComplaintDraftRequest | null>(null);
   const [isEditingReview, setIsEditingReview] = useState(false);
+  const [submissionsRefreshKey, setSubmissionsRefreshKey] = useState(0);
   const [lookupError, setLookupError] = useState<LookupError | null>(null);
 
   // Keep lookup fields synced with active session if user has an active report
@@ -95,6 +97,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setComplaintDraft(draft);
     setReviewValues(values);
     setIsEditingReview(false);
+  };
+
+  const handleHandoffCreated = () => {
+    setSubmissionsRefreshKey((count) => count + 1);
   };
 
   const handleLookup = async (e?: React.FormEvent) => {
@@ -383,6 +389,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               <ComplaintPreview
                 draftResponse={complaintDraft}
                 onEditReview={() => setIsEditingReview(true)}
+                reportId={activeReportId}
+                accessToken={activeAccessToken}
+                onHandoffCreated={handleHandoffCreated}
               />
             ) : (
               <AssessmentReviewForm
@@ -397,7 +406,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               />
             ))}
 
-          {/* Future slot: Complaint handoff buttons and truthful statuses (FE-3 / M3.4–M3.5) */}
+          {/* PER-CHANNEL HANDOFF STATUS & SELF-REPORTED CONFIRMATION (FE-3) */}
+          <SubmissionStatusList
+            reportId={activeReportId}
+            accessToken={activeAccessToken}
+            refreshTrigger={submissionsRefreshKey}
+          />
+
+          {/* Future slot: Social post draft preview with separate public-sharing consent (FE-4) */}
 
           <ReportTimeline
             events={displayEvents}
