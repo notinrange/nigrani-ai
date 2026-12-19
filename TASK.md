@@ -35,7 +35,7 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
 **Task ID: none — no Antigravity task right now.**
-**Status:** WAITING on the owner's live check below. Next planned work: M6 deployment prep (Claude Code), then any fixes as FE-11.
+**Status:** OWNER deploying (M6.1–M6.4) using `DEPLOYMENT.md` "Current path: Render Blueprint". Then run the checklist below on the live URL.
 
 **Owner Delhi live checklist (run now):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → Facebook/Instagram: "Share to …" copies text + opens MCD page (paste works) → on a phone: "Share…" opens the share sheet with the card image → GPS: "Fetch Current GPS Pin" fills State/City/Locality (check and edit) → success screen: Download report (PDF) and, signed out, Download access key (.txt) — key must not appear in the PDF → sign in with Google → My reports shows the report → 360px layout check.
 
@@ -139,8 +139,9 @@ Acceptance: no public post without explicit consent and operator approval; no re
 Acceptance: full local demo from upload to complaint and social draft; no fake outcomes.
 
 ### M6 — Deployment (only after local demo works)
-- [ ] M6.1 Owner: deploy frontend to Cloudflare Pages.
-- [ ] M6.2 Owner/Claude Code: deploy backend to Render Free (or Cloud Run only with approved billing).
+- [x] M6.0 Claude Code: deployment config — `render.yaml` Blueprint (API + static web), `backend/.python-version`, proxy headers, security headers, secret scan of bundle and git history (clean). 2026-12-19.
+- [ ] M6.1 Owner: create the Render Blueprint (frontend static site; D-014 replaces Cloudflare Pages for the demo).
+- [ ] M6.2 Owner: same Blueprint deploys the backend to Render Free.
 - [ ] M6.3 Owner: add hosted secrets and exact CORS origin.
 - [ ] M6.4 Both: test deployed health, upload, private image access and handoff.
 - [ ] M6.5 Owner: verify usage dashboards and spend limits.
@@ -1066,7 +1067,17 @@ Results: typecheck 0 errors; Vitest 10 files, 108/108 passed; build passed.
 Not verified: live PDF download in the browser (owner).
 Next exact task: owner live check; then M6 deployment prep.
 
+Date/time: 2026-12-19T23:45:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: M6.0 — deployment preparation (D-014)
+Files changed: render.yaml (new), backend/.python-version (new), DEPLOYMENT.md, DECISIONS.md (D-014), TASK.md
+Checks: uvicorn supports --proxy-headers/--forwarded-allow-ips; render.yaml parses (2 services); production build has no secret values (only the supabase-js "sb_secret_" prefix literal); git history contains only placeholders (sb_secret_REPLACE_ME, sb_secret_test-only); no real .env ever committed.
+Not verified: Render build/runtime (owner deploys); free-plan memory headroom with ADK imported at startup.
+Next exact task: owner M6.1–M6.4.
+
 ## 7. Changelog
+
+- 2026-12-19: M6.0 deployment config ready (Render Blueprint, D-014).
 
 - 2026-12-19: FE-10 verified (PDF + access-key .txt); section 0.1 waiting on owner.
 

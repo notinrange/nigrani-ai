@@ -1,0 +1,70 @@
+# Render Blueprint (D-014): backend API + frontend static site, both on Render's free plan.
+# Secrets are never stored here: every `sync: false` value is typed into the Render
+# dashboard when the Blueprint is created (or later under Environment).
+services:
+  - type: web
+    name: nigrani-ai-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # --proxy-headers: Render sits in front of the app, so the per-client access
+    # throttle must use the forwarded client address, not the proxy's.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: AI_PROVIDER
+        value: mock
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: SUPABASE_EVIDENCE_BUCKET
+        value: incident-evidence
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      # Exact frontend origin, e.g. https://nigrani-ai-web.onrender.com (no trailing slash).
+      - key: CORS_ORIGINS
+        sync: false
+
+  - type: web
+    name: nigrani-ai-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: geolocation=(self), camera=(self), microphone=()
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # e.g. https://nigrani-ai-api.onrender.com/api/v1
+      - key: VITE_API_BASE_URL
+        sync: false
+      # Supabase Project URL + PUBLISHABLE key only (never sb_secret_).
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false

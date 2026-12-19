@@ -41,6 +41,9 @@ After the resident taps "Use my location", the backend reverse-geocodes the poin
 ### D-013 — Resident PDF copy via backend fpdf2 (2026-12-19)
 The owner approved `fpdf2` (LGPL-3.0, pure Python) so the backend can build a downloadable PDF of the resident's own report, including their photo. The PDF never contains the access token; anonymous residents instead get a separate `.txt` file with the reference and key, generated in the browser. Signed-in owners download without a token. Known limit: core PDF fonts are Latin-1, so Devanagari text shows as `?` until a Unicode font is bundled.
 
+### D-014 — Host frontend and backend together on Render via a Blueprint (2026-12-19)
+Supersedes the Cloudflare Pages part of the hosting decision for the first public demo. One `render.yaml` creates the FastAPI web service (free plan, Singapore, closest free region to the Mumbai Supabase project) and the static frontend, so the owner manages one dashboard and redeploys both with a push. Secrets are `sync: false` values typed into Render, never committed. The API runs uvicorn with proxy headers so the access throttle sees real client addresses (a client can spoof X-Forwarded-For to dodge the throttle; acceptable for the demo). Free-plan limits apply: the API sleeps after 15 idle minutes and the first request can take about a minute. Cloudflare Pages remains a valid alternative for the frontend.
+
 ## Open decisions / blockers
 
 - Confirm official complaint recipient/config from current CPCB guidance before production enablement.

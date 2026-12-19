@@ -1,6 +1,31 @@
 # Deployment Plan — Low-Cost First
 
-## Default demo stack
+## Current path: Render Blueprint (D-014)
+
+`render.yaml` at the repo root defines both services:
+
+| Service | Type | Root | Build | Start / publish |
+|---|---|---|---|---|
+| `nigrani-ai-api` | Python web, free, Singapore | `backend` | `pip install -r requirements.txt` | `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`, health `/api/v1/health` |
+| `nigrani-ai-web` | Static site | `frontend` | `npm ci && npm run build` | `dist`, SPA rewrite, security headers |
+
+Python is pinned by `backend/.python-version` (3.13); Node by `NODE_VERSION=22`.
+
+Values typed into Render (never committed):
+- API: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `CORS_ORIGINS` (exact web origin), `GOOGLE_API_KEY` (only to enable Gemini).
+- Web (build-time): `VITE_API_BASE_URL` (`https://<api>.onrender.com/api/v1`), `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (publishable only).
+
+Order of operations:
+1. Push `main` to GitHub.
+2. Render → New → Blueprint → pick the repo → fill the values (use the expected `https://nigrani-ai-api.onrender.com` / `https://nigrani-ai-web.onrender.com`; correct them if Render assigns a suffix).
+3. Check `https://<api>/api/v1/health` shows `ready: true`.
+4. If either URL differs: update `CORS_ORIGINS` (API restarts) and `VITE_API_BASE_URL` (web needs "Clear build cache & deploy", because Vite bakes it in at build time).
+5. Supabase → Authentication → URL Configuration: Site URL = web URL; Redirect URLs include the web URL and `http://localhost:5173`.
+6. Google Cloud → OAuth client → Authorized JavaScript origins: add the web URL (the redirect URI stays the Supabase callback).
+7. Run the live checklist on desktop and phone.
+8. Optional for demos: set `AI_PROVIDER=adk_gemini` on the API (with `GOOGLE_API_KEY`), test a few reports, switch back to `mock` to protect quota.
+
+## Original plan: Default demo stack
 
 | Layer | Host | Cost intent | Limitations |
 |---|---|---|---|
