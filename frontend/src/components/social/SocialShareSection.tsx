@@ -3,10 +3,12 @@ import {
   Megaphone,
   ShieldAlert,
   Lock,
-  ImageOff,
   Copy,
   Check,
+  ExternalLink,
   RefreshCw,
+  AlertTriangle,
+  AtSign,
 } from 'lucide-react';
 import {
   SocialDraftResponse,
@@ -24,9 +26,12 @@ export interface SocialShareSectionProps {
   className?: string;
 }
 
+const PLATFORM_OPTIONS: SocialPlatform[] = ['X', 'FACEBOOK', 'INSTAGRAM'];
+
 const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   X: 'X',
   FACEBOOK: 'Facebook',
+  INSTAGRAM: 'Instagram',
 };
 
 export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
@@ -39,6 +44,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [draft, setDraft] = useState<SocialDraftResponse | null>(null);
+  const [popupBlocked, setPopupBlocked] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   useEffect(() => {
@@ -47,6 +53,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     setIsSubmitting(false);
     setErrorMsg(null);
     setDraft(null);
+    setPopupBlocked(false);
     setCopyState('idle');
   }, [reportId]);
 
@@ -64,6 +71,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     if (!canPrepare || !platform) return;
 
     setErrorMsg(null);
+    setPopupBlocked(false);
     setCopyState('idle');
 
     const cleanId = (reportId || '').trim();
@@ -96,6 +104,20 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     }
   };
 
+  const handleOpenX = () => {
+    if (!draft || draft.platform !== 'X' || !draft.share_url) return;
+
+    // Passing "noopener" makes window.open return null even on success, which
+    // would wrongly report a blocked popup. Open, then sever the opener link.
+    const openedWindow = window.open(draft.share_url, '_blank');
+    if (openedWindow) {
+      openedWindow.opener = null;
+      setPopupBlocked(false);
+    } else {
+      setPopupBlocked(true);
+    }
+  };
+
   const handleCopyPostText = async () => {
     if (!draft) return;
 
@@ -120,17 +142,22 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     setTimeout(() => setCopyState('idle'), 4000);
   };
 
-  const handleSwitchToOtherPlatform = () => {
-    if (!draft) return;
-    const otherPlatform: SocialPlatform = draft.platform === 'X' ? 'FACEBOOK' : 'X';
+  const handleChooseAnotherPlatform = () => {
     setDraft(null);
-    setPlatform(otherPlatform);
+    setPlatform('');
     setConsentPublicSharing(false);
     setErrorMsg(null);
+    setPopupBlocked(false);
     setCopyState('idle');
   };
 
   const copied = copyState === 'copied';
+  const isXWithShareUrl = Boolean(
+    draft && draft.platform === 'X' && draft.share_url
+  );
+  const showAuthorityProfileLinks = Boolean(
+    draft && draft.platform !== 'X' && draft.authority_tags.length > 0
+  );
 
   return (
     <Card className={`p-4 sm:p-6 border-slate-300 bg-slate-50/40 space-y-5 ${className}`}>
@@ -142,14 +169,16 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
           </span>
           <Badge variant="neutral" size="sm">Optional · Public</Badge>
           {draft && (
-            <Badge variant="info" size="sm">Draft ready — not published</Badge>
+            <Badge variant="info" size="sm">
+              Draft ready — you post it yourself
+            </Badge>
           )}
         </div>
         <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
           Optional: public awareness post
         </h2>
         <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-          Separate from your private complaint. If you choose to opt in, this prepares a <strong>public</strong> awareness draft only. It is posted (if at all) manually by a Nigrani AI operator from Nigrani AI&apos;s own account. It is not a complaint to any authority. Nigrani AI is independent and not affiliated with any government authority.
+          Optional: post about this on your own social media account. Nigrani AI never posts for you. A social post is not an official complaint. Nigrani AI is independent and not affiliated with any government authority.
         </p>
       </div>
 
@@ -157,7 +186,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-2 text-xs text-slate-700">
         <p className="font-semibold text-slate-900 flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
-          <span>What may be shared publicly</span>
+          <span>What goes into the draft</span>
         </p>
         <p className="leading-relaxed">
           <strong>May include:</strong> broad area only and your reviewed summary with personal details removed.
@@ -189,8 +218,8 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             <legend className="text-sm font-semibold text-slate-800">
               Choose platform <span className="text-rose-500" aria-hidden="true">*</span>
             </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              {(['X', 'FACEBOOK'] as SocialPlatform[]).map((option) => {
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              {PLATFORM_OPTIONS.map((option) => {
                 const inputId = `social-platform-${option.toLowerCase()}`;
                 const isSelected = platform === option;
                 return (
@@ -244,11 +273,11 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
               className="text-xs text-slate-700 leading-relaxed cursor-pointer select-none min-w-0"
             >
               <span className="font-semibold text-slate-900 block">
-                I consent to public sharing of this incident on Nigrani AI&apos;s social accounts{' '}
+                I understand this draft is for public sharing on my own social media account{' '}
                 <span className="text-rose-500" aria-hidden="true">*</span>
               </span>
               <span className="text-slate-500 block mt-0.5">
-                This consent is separate from AI analysis and private complaint preparation. Skipping this section leaves your report private.
+                This choice is separate from AI analysis and private complaint preparation. Skipping this section keeps your report private.
               </span>
             </label>
           </div>
@@ -295,11 +324,30 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </pre>
           </div>
 
-          {/* No photo notice (never renders evidence photo) */}
-          {!draft.image_included && (
-            <div className="rounded-lg border border-slate-200 bg-white p-3 flex items-center gap-2 text-xs font-medium text-slate-800">
-              <ImageOff className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-              <span>No photo will be posted</span>
+          {/* Tagged authorities */}
+          {draft.authority_tags.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-2 text-xs">
+              <h3 className="font-semibold text-slate-900 flex items-center gap-1.5">
+                <AtSign className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
+                <span>Tagged authorities</span>
+              </h3>
+              <ul className="space-y-1.5 text-slate-700">
+                {draft.authority_tags.map((tag) => (
+                  <li
+                    key={`${tag.authority_name}-${tag.profile_url}`}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-0.5 break-words"
+                  >
+                    <span className="font-medium text-slate-900">
+                      {tag.authority_name}
+                    </span>
+                    {tag.handle && (
+                      <span className="font-mono text-slate-600">
+                        @{tag.handle.replace(/^@/, '')}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -317,22 +365,59 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </div>
           )}
 
-          {/* Prominent publishing note */}
+          {/* Prominent posting note */}
           <div
             role="note"
             className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 sm:p-4 flex items-start gap-2.5 text-xs text-amber-950"
           >
             <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
             <p className="leading-relaxed font-medium break-words">
-              {draft.publishing_note}
+              {draft.posting_note}
             </p>
           </div>
 
-          {/* Actions: Copy post text & Prepare for the other platform only */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+          {/* Popup blocked fallback link for X */}
+          {popupBlocked && draft.platform === 'X' && draft.share_url && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50/90 p-3 flex items-start gap-2 text-xs text-amber-950">
+              <AlertTriangle
+                className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1 min-w-0">
+                <p className="leading-relaxed">
+                  Your browser blocked the new tab. Tap the link below to open it directly:
+                </p>
+                <a
+                  href={draft.share_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-semibold text-brand-800 underline hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
+                >
+                  <span>Open X to post</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 pt-1">
+            {isXWithShareUrl && (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={handleOpenX}
+                leftIcon={<ExternalLink className="w-4 h-4" aria-hidden="true" />}
+                className="w-full sm:w-auto"
+              >
+                Open X to post
+              </Button>
+            )}
+
             <Button
               type="button"
-              variant="primary"
+              variant={isXWithShareUrl ? 'secondary' : 'primary'}
               size="md"
               onClick={handleCopyPostText}
               leftIcon={
@@ -347,15 +432,29 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
               {copied ? 'Copied post text' : 'Copy post text'}
             </Button>
 
+            {showAuthorityProfileLinks &&
+              draft.authority_tags.map((tag) => (
+                <a
+                  key={`link-${tag.authority_name}-${tag.profile_url}`}
+                  href={tag.profile_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 w-full sm:w-auto"
+                >
+                  <span>Open {tag.authority_name} page</span>
+                  <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </a>
+              ))}
+
             <Button
               type="button"
               variant="outline"
               size="md"
-              onClick={handleSwitchToOtherPlatform}
+              onClick={handleChooseAnotherPlatform}
               leftIcon={<RefreshCw className="w-4 h-4" aria-hidden="true" />}
               className="w-full sm:w-auto"
             >
-              Prepare for the other platform
+              Prepare for another platform
             </Button>
 
             <span

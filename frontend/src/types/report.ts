@@ -26,6 +26,8 @@ export interface CreateReportFormData {
   description: string;
   locality: string;
   landmark: string;
+  state_code: string;
+  city: string;
   latitude: number | null;
   longitude: number | null;
   contact_name: string;
@@ -51,6 +53,9 @@ export interface StoredReportSession {
   created_at: string;
   locality: string;
   landmark?: string;
+  state_code?: string;
+  state_name?: string;
+  city?: string;
   description: string;
   has_coordinates: boolean;
   latitude?: number;
@@ -90,6 +95,9 @@ export interface ReportDetailResponse {
   description: string;
   locality: string;
   landmark?: string | null;
+  state_code?: string | null;
+  state_name?: string | null;
+  city?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   submitted_at: string;

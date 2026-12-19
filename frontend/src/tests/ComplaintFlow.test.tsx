@@ -37,21 +37,23 @@ describe('FE-2 Complaint Flow (AssessmentReviewForm & ComplaintPreview)', () => 
     reviewed_category: 'garbage_accumulation',
     route: {
       status: 'SUGGESTED',
-      recommended_channel: 'MCD_GUIDED',
+      recommended_contact_id: 'contact_mcd_001',
       reason:
-        'Suggested for this category: MCD official portal. This is a suggestion, not a guarantee of jurisdiction; you choose where to send.',
+        'Suggested for this category in your area: Municipal Corporation of Delhi (MCD) (email). This is a suggestion, not a guarantee of jurisdiction; you choose where to send.',
     },
     channels: [
       {
-        channel: 'MCD_GUIDED',
-        label: 'MCD official portal',
-        kind: 'PORTAL',
-        destination: 'https://mcdonline.nic.in/',
+        contact_id: 'contact_mcd_001',
+        authority_name: 'Municipal Corporation of Delhi (MCD)',
+        label: 'Municipal Corporation of Delhi (MCD) (email)',
+        kind: 'EMAIL',
+        destination: 'support-mcd@mcd.nic.in',
         recommended: true,
       },
       {
-        channel: 'CM_JANSUNWAI_GUIDED',
-        label: 'CM Jan Sunwai portal (Delhi)',
+        contact_id: 'contact_cm_002',
+        authority_name: 'CM Jan Sunwai (Delhi)',
+        label: 'CM Jan Sunwai (Delhi) (official portal)',
         kind: 'PORTAL',
         destination: 'https://cmjansunwai.delhi.gov.in/onlineComplaint',
         recommended: false,
@@ -346,9 +348,11 @@ describe('FE-2 Complaint Flow (AssessmentReviewForm & ComplaintPreview)', () => 
       />
     );
 
-    const mcdRadio = screen.getByRole('radio', { name: /MCD official portal/i }) as HTMLInputElement;
+    const mcdRadio = screen.getByRole('radio', {
+      name: /Municipal Corporation of Delhi \(MCD\)/i,
+    }) as HTMLInputElement;
     const cmRadio = screen.getByRole('radio', {
-      name: /CM Jan Sunwai portal \(Delhi\)/i,
+      name: /CM Jan Sunwai \(Delhi\)/i,
     }) as HTMLInputElement;
 
     expect(mcdRadio.checked).toBe(true);
@@ -371,7 +375,7 @@ describe('FE-2 Complaint Flow (AssessmentReviewForm & ComplaintPreview)', () => 
       ...mockSuggestedDraft,
       route: {
         status: 'NEEDS_MANUAL_REVIEW',
-        recommended_channel: null,
+        recommended_contact_id: null,
         reason: 'Category is unclear; please choose a destination manually.',
       },
       channels: mockSuggestedDraft.channels.map((ch) => ({
@@ -403,7 +407,7 @@ describe('FE-2 Complaint Flow (AssessmentReviewForm & ComplaintPreview)', () => 
       ...mockSuggestedDraft,
       route: {
         status: 'NEEDS_MANUAL_REVIEW',
-        recommended_channel: null,
+        recommended_contact_id: null,
         reason: 'No verified destinations are currently configured.',
       },
       channels: [],

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FileText, PlusCircle, HelpCircle } from 'lucide-react';
 import { StoredReportSession, ReportDetailResponse, ReportStatus } from '../../types/report';
+import { getStateName } from '../../types/jurisdiction';
 import {
   getActiveReportSession,
   clearActiveReportSession,
@@ -188,6 +189,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         created_at: detail.submitted_at,
         locality: detail.locality,
         landmark: detail.landmark || undefined,
+        state_code: detail.state_code || undefined,
+        state_name:
+          detail.state_name || getStateName(detail.state_code) || undefined,
+        city: detail.city || undefined,
         description: detail.description,
         has_coordinates: detail.latitude !== null && detail.longitude !== null,
         latitude: detail.latitude ?? undefined,
@@ -281,6 +286,12 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const displayStatus = reportDetail?.status || currentSession?.status;
   const displayLocality = reportDetail?.locality || currentSession?.locality;
   const displayLandmark = reportDetail?.landmark || currentSession?.landmark;
+  const displayCity = reportDetail?.city || currentSession?.city;
+  const displayStateName =
+    reportDetail?.state_name ||
+    currentSession?.state_name ||
+    getStateName(reportDetail?.state_code || currentSession?.state_code) ||
+    undefined;
   const displayDescription = reportDetail?.description || currentSession?.description;
   const displaySubmittedAt = reportDetail?.submitted_at || currentSession?.created_at;
   const displayHasCoords = Boolean(
@@ -357,6 +368,8 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             isLiveBackendData={Boolean(reportDetail)}
             locality={displayLocality}
             landmark={displayLandmark}
+            city={displayCity}
+            stateName={displayStateName}
             description={displayDescription}
             submittedAt={displaySubmittedAt}
             hasCoordinates={displayHasCoords}

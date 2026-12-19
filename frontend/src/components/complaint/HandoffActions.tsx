@@ -58,14 +58,14 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
   useEffect(() => {
     setUserApproved(false);
     setErrorMsg(null);
-  }, [selectedOption?.channel, subject, body]);
+  }, [selectedOption?.contact_id, subject, body]);
 
   // Clear the previous handoff status panel if the resident switches destination.
   useEffect(() => {
     setHandoffResult(null);
     setPopupBlocked(false);
     setCopyState('idle');
-  }, [selectedOption?.channel]);
+  }, [selectedOption?.contact_id]);
 
   useEffect(() => {
     onResultVisibilityChange?.(Boolean(handoffResult));
@@ -97,7 +97,7 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
 
     try {
       const result = await createHandoff(reportId, accessToken, {
-        channel: selectedOption.channel,
+        contact_id: selectedOption.contact_id,
         subject: trimmedSubject,
         body: trimmedBody,
         user_approved: true,

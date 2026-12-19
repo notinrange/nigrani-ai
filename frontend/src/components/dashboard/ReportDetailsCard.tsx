@@ -18,6 +18,8 @@ export interface ReportDetailsCardProps {
   isLiveBackendData: boolean;
   locality?: string;
   landmark?: string;
+  city?: string;
+  stateName?: string;
   description?: string;
   submittedAt?: string;
   hasCoordinates?: boolean;
@@ -41,6 +43,8 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
   isLiveBackendData,
   locality,
   landmark,
+  city,
+  stateName,
   description,
   submittedAt,
   hasCoordinates,
@@ -157,6 +161,11 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
             <div className="min-w-0 break-words">
               <span className="font-semibold text-slate-800 block">Incident Location</span>
               <span className="text-slate-600">{locality}</span>
+              {(city || stateName) && (
+                <span className="text-slate-500 block text-[11px]">
+                  {[city, stateName].filter(Boolean).join(', ')}
+                </span>
+              )}
               {landmark && (
                 <span className="text-slate-500 block text-[11px]">
                   Landmark: {landmark}

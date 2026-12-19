@@ -94,6 +94,9 @@ describe('DashboardShell Component', () => {
       description: 'Massive open dump fire producing dense black fumes near landfill.',
       locality: 'Bhalswa Landfill North Ward',
       landmark: 'Near MCD Secondary Gate',
+      state_code: 'DL',
+      state_name: 'Delhi',
+      city: 'New Delhi',
       latitude: 28.7456,
       longitude: 77.1523,
       submitted_at: '2026-11-08T08:30:00Z',
@@ -170,6 +173,7 @@ describe('DashboardShell Component', () => {
     expect(await screen.findByText('NG-2026-LIVE01')).toBeInTheDocument();
     expect(screen.getByText(/Live Backend Data/i)).toBeInTheDocument();
     expect(screen.getByText(/Bhalswa Landfill North Ward/i)).toBeInTheDocument();
+    expect(screen.getByText(/New Delhi, Delhi/i)).toBeInTheDocument();
     expect(screen.getByText(/Near MCD Secondary Gate/i)).toBeInTheDocument();
     expect(screen.getByText(/GPS: 28.7456, 77.1523/i)).toBeInTheDocument();
     expect(screen.getByText(/Massive open dump fire/i)).toBeInTheDocument();

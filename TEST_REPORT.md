@@ -789,3 +789,11 @@ AI_PROVIDER=mock python -m pytest -q -> 193 passed
 ```
 Covered: category rules per area; city > state > national; other states never leak; inactive/malformed rows never offered; no-state report gets national only; handoff rejects inactive/other-state/social/unknown contact ids and stores destination from the table; legacy channel rows still list/confirm; jurisdictions endpoint lists coverage without contact values; state_code/city intake validation; social X share link round-trips text, verified tags only, no tag when none verified, Facebook/Instagram without share link.
 Not run: live Supabase (needs migration 0004); frontend (out of date until FE-5).
+
+## FE-5 verification (2026-12-19, Claude Code)
+```text
+npm run typecheck -> 0 errors
+npm test          -> 7 files, 82 passed
+npm run build     -> passed (JS 315.67 kB)
+GET /api/v1/jurisdictions (live) -> Delhi listed
+```

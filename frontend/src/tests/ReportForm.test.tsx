@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ReportForm } from '../components/report/ReportForm';
 
 describe('ReportForm Component', () => {
@@ -12,6 +12,26 @@ describe('ReportForm Component', () => {
     window.URL.createObjectURL = vi.fn(() => 'blob:mock-image-preview');
     window.URL.revokeObjectURL = vi.fn();
     window.scrollTo = vi.fn();
+    vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/jurisdictions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            states: [
+              { code: 'DL', name: 'Delhi', cities: [] },
+              { code: 'GJ', name: 'Gujarat', cities: ['Ahmedabad'] },
+            ],
+          }),
+        } as Response;
+      }
+      throw new TypeError(`Unexpected fetch in test: ${url}`);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders all report form fields properly with 3-step progress indicator', () => {
@@ -72,7 +92,9 @@ describe('ReportForm Component', () => {
     expect(await screen.findByText(/Locality or sector is required/i)).toBeInTheDocument();
     expect(await screen.findByText(/AI processing consent is required to proceed/i)).toBeInTheDocument();
     expect(mockOnSuccess).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(
+      fetchSpy.mock.calls.filter(([url]) => String(url).includes('/reports'))
+    ).toHaveLength(0);
   });
 
   it('enforces description minimum character count of 10 characters', async () => {
@@ -92,7 +114,9 @@ describe('ReportForm Component', () => {
     fireEvent.click(submitBtn);
 
     expect(await screen.findByText(/Description is too short \(9\/10 chars minimum\)/i)).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(
+      fetchSpy.mock.calls.filter(([url]) => String(url).includes('/reports'))
+    ).toHaveLength(0);
   });
 
   it('toggles contact info section and ensures include_contact toggle is unchecked by default', () => {
@@ -131,11 +155,26 @@ describe('ReportForm Component', () => {
       created_at: '2026-11-08T10:00:00Z',
     };
 
-    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => mockApiResponse,
-    } as Response);
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/jurisdictions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            states: [
+              { code: 'DL', name: 'Delhi', cities: [] },
+              { code: 'GJ', name: 'Gujarat', cities: ['Ahmedabad'] },
+            ],
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 201,
+        json: async () => mockApiResponse,
+      } as Response;
+    });
 
     render(
       <ReportForm
@@ -180,10 +219,14 @@ describe('ReportForm Component', () => {
 
     // Verify fetch was called with FormData to /reports
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(
+        fetchSpy.mock.calls.filter(([url]) => String(url).includes('/reports'))
+      ).toHaveLength(1);
     });
 
-    const [calledUrl, calledInit] = fetchSpy.mock.calls[0];
+    const [calledUrl, calledInit] = fetchSpy.mock.calls.find(([url]) =>
+      String(url).includes('/reports')
+    )!;
     expect(calledUrl).toMatch(/\/reports$/);
     expect(calledInit?.method).toBe('POST');
     expect(calledInit?.body).toBeInstanceOf(FormData);
@@ -195,6 +238,8 @@ describe('ReportForm Component', () => {
     );
     expect(submittedFormData.get('locality')).toBe('Bhalswa Dairy, North West Delhi');
     expect(submittedFormData.get('landmark')).toBe('Near Primary School');
+    expect(submittedFormData.get('state_code')).toBeNull();
+    expect(submittedFormData.get('city')).toBeNull();
     expect(submittedFormData.get('consent_ai_processing')).toBe('true');
     expect(submittedFormData.get('include_contact_in_complaint')).toBe('false');
 
@@ -227,11 +272,21 @@ describe('ReportForm Component', () => {
       },
     };
 
-    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      status: 501,
-      json: async () => backendErrorResponse,
-    } as Response);
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/jurisdictions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ states: [] }),
+        } as Response;
+      }
+      return {
+        ok: false,
+        status: 501,
+        json: async () => backendErrorResponse,
+      } as Response;
+    });
 
     render(
       <ReportForm
@@ -259,7 +314,9 @@ describe('ReportForm Component', () => {
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(
+        fetchSpy.mock.calls.filter(([url]) => String(url).includes('/reports'))
+      ).toHaveLength(1);
     });
 
     // Should display the user-facing validation passed notification
@@ -276,9 +333,17 @@ describe('ReportForm Component', () => {
   });
 
   it('handles network failure gracefully and never shows RECEIVED', async () => {
-    const fetchSpy = vi
-      .spyOn(global, 'fetch')
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/jurisdictions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ states: [] }),
+        } as Response;
+      }
+      throw new TypeError('Failed to fetch');
+    });
 
     render(
       <ReportForm
@@ -306,7 +371,9 @@ describe('ReportForm Component', () => {
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(
+        fetchSpy.mock.calls.filter(([url]) => String(url).includes('/reports'))
+      ).toHaveLength(1);
     });
 
     // Should display network failure error alert
@@ -329,11 +396,21 @@ describe('ReportForm Component', () => {
       created_at: '2026-11-08T10:00:00Z',
     };
 
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => mockApiResponse,
-    } as Response);
+    vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/jurisdictions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ states: [] }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 201,
+        json: async () => mockApiResponse,
+      } as Response;
+    });
 
     const writeTextSpy = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, {
@@ -393,11 +470,21 @@ describe('ReportForm Component', () => {
       created_at: '2026-11-08T10:00:00Z',
     };
 
-    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => mockApiResponse,
-    } as Response);
+    vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/jurisdictions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ states: [] }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 201,
+        json: async () => mockApiResponse,
+      } as Response;
+    });
 
     const linkClickSpy = vi.fn();
     const origCreateElement = document.createElement.bind(document);
@@ -440,5 +527,97 @@ describe('ReportForm Component', () => {
     fireEvent.click(downloadBtn);
 
     expect(linkClickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends state_code and city in FormData when filled and populates city datalist from jurisdictions', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/jurisdictions')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            states: [{ code: 'GJ', name: 'Gujarat', cities: ['Ahmedabad', 'Surat'] }],
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({
+          report_id: 'rep_gj_01',
+          reference: 'NG-2026-GJ0001',
+          access_token: 'tok_gj_test',
+          status: 'RECEIVED',
+          created_at: '2026-12-19T10:00:00Z',
+        }),
+      } as Response;
+    });
+
+    render(
+      <ReportForm
+        onSuccess={mockOnSuccess}
+        onNavigateToDashboard={mockOnNavigateToDashboard}
+      />
+    );
+
+    const stateSelect = await screen.findByLabelText(/State \/ UT/i);
+    expect(
+      await screen.findByRole('option', {
+        name: /Gujarat \(verified contacts available\)/i,
+      })
+    ).toBeInTheDocument();
+
+    fireEvent.change(stateSelect, { target: { value: 'GJ' } });
+    const cityInput = screen.getByLabelText(/City/i);
+    fireEvent.change(cityInput, { target: { value: 'Ahmedabad' } });
+
+    const datalist = document.getElementById('jurisdiction-city-list');
+    expect(datalist?.querySelectorAll('option')).toHaveLength(2);
+
+    const file = new File(['test-bytes'], 'waste.jpg', { type: 'image/jpeg' });
+    fireEvent.change(document.getElementById('incident-photo-input') as HTMLInputElement, {
+      target: { files: [file] },
+    });
+    fireEvent.change(screen.getByLabelText(/What did you observe\?/i), {
+      target: { value: 'Open waste pile visible near main street.' },
+    });
+    fireEvent.change(screen.getByLabelText(/Locality \/ Colony \/ Sector/i), {
+      target: { value: 'Navrangpura' },
+    });
+    fireEvent.click(screen.getByLabelText(/AI Advisory Processing Consent/i));
+    fireEvent.click(screen.getByRole('button', { name: /Register Incident Report/i }));
+
+    await waitFor(() => {
+      expect(
+        fetchSpy.mock.calls.filter(([url]) => String(url).includes('/reports'))
+      ).toHaveLength(1);
+    });
+
+    const reportCall = fetchSpy.mock.calls.find(([url]) =>
+      String(url).includes('/reports')
+    )!;
+    const body = reportCall[1]?.body as FormData;
+    expect(body.get('state_code')).toBe('GJ');
+    expect(body.get('city')).toBe('Ahmedabad');
+  });
+
+  it('still shows the full static list of 36 states/UTs when jurisdictions call fails', async () => {
+    vi.spyOn(global, 'fetch').mockRejectedValueOnce(new TypeError('Offline'));
+
+    render(
+      <ReportForm
+        onSuccess={mockOnSuccess}
+        onNavigateToDashboard={mockOnNavigateToDashboard}
+      />
+    );
+
+    const stateSelect = (await screen.findByLabelText(/State \/ UT/i)) as HTMLSelectElement;
+    // 1 placeholder + 36 states/UTs
+    await waitFor(() => {
+      expect(stateSelect.options).toHaveLength(37);
+    });
+    expect(screen.getByRole('option', { name: 'Delhi' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'West Bengal' })).toBeInTheDocument();
   });
 });

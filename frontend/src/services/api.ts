@@ -27,6 +27,10 @@ import {
   SocialDraftRequest,
   SocialDraftResponse,
 } from '../types/social';
+import {
+  JurisdictionsResponse,
+  getStateName,
+} from '../types/jurisdiction';
 
 export class ApiError extends Error {
   code?: string;
@@ -106,6 +110,62 @@ export function clearActiveReportSession(): void {
 }
 
 /**
+ * Fetch Indian states/UTs and cities with verified active authority contacts.
+ * GET /api/v1/jurisdictions (public, no token)
+ */
+export async function getJurisdictions(): Promise<JurisdictionsResponse> {
+  const endpoint = buildApiUrl('/jurisdictions');
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to load jurisdiction coverage: ${errorMsg}.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 503 || errorCode === 'REPORT_RETRIEVAL_FAILED') {
+      throw new ApiError(
+        friendlyMessage(
+          errorMessage,
+          'Jurisdiction coverage is temporarily unavailable.'
+        ),
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: JurisdictionsResponse = await response.json();
+  return result;
+}
+
+/**
  * Submit incident report to FastAPI backend (POST /api/v1/reports)
  * Uses multipart/form-data with actual image file and report fields.
  * Never fabricates mock success responses.
@@ -138,8 +198,21 @@ export async function submitReport(
   formData.append('description', desc);
   formData.append('locality', locality);
 
+  const stateCode = (data.state_code || '').trim().toUpperCase();
+  const city = (data.city || '').trim();
+  if (city.length > 100) {
+    throw new Error('City must not exceed 100 characters.');
+  }
+
   if (data.landmark && data.landmark.trim()) {
     formData.append('landmark', data.landmark.trim());
+  }
+
+  if (stateCode) {
+    formData.append('state_code', stateCode);
+  }
+  if (city) {
+    formData.append('city', city);
   }
 
   if (
@@ -223,6 +296,9 @@ export async function submitReport(
     created_at: result.created_at,
     locality: locality,
     landmark: data.landmark ? data.landmark.trim() : undefined,
+    state_code: stateCode || undefined,
+    state_name: getStateName(stateCode) || undefined,
+    city: city || undefined,
     description: desc,
     has_coordinates: data.latitude !== null && data.longitude !== null,
     latitude: data.latitude ?? undefined,
@@ -643,7 +719,7 @@ export async function createHandoff(
   }
 
   const payload: HandoffRequest = {
-    channel: body.channel,
+    contact_id: body.contact_id.trim(),
     subject: body.subject.trim(),
     body: body.body.trim(),
     user_approved: body.user_approved,
@@ -1088,7 +1164,7 @@ export async function createSocialDraft(
       throw new ApiError(
         friendlyMessage(
           errorMessage,
-          'Please choose X or Facebook and confirm public-sharing consent.'
+          'Please choose X, Facebook, or Instagram and confirm public-sharing consent.'
         ),
         422,
         errorCode || 'VALIDATION_ERROR'

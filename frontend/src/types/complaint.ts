@@ -1,5 +1,5 @@
 /**
- * Types and schemas for resident-reviewed complaint drafts and routing.
+ * Types and schemas for resident-reviewed complaint drafts and contact-based routing.
  * Strictly matches API_CONTRACT.md section:
  * POST /api/v1/reports/{report_id}/complaint-draft
  */
@@ -13,15 +13,11 @@ export interface ComplaintDraftRequest {
   include_coordinates?: boolean;
 }
 
-export type ComplaintChannel =
-  | 'CPCB_EMAIL'
-  | 'MCD_GUIDED'
-  | 'CM_JANSUNWAI_GUIDED';
-
 export type ComplaintChannelKind = 'EMAIL' | 'PORTAL';
 
 export interface ComplaintChannelOption {
-  channel: ComplaintChannel;
+  contact_id: string;
+  authority_name: string;
   label: string;
   kind: ComplaintChannelKind;
   destination: string;
@@ -32,7 +28,7 @@ export type ComplaintRouteStatus = 'SUGGESTED' | 'NEEDS_MANUAL_REVIEW';
 
 export interface ComplaintRoute {
   status: ComplaintRouteStatus;
-  recommended_channel: ComplaintChannel | null;
+  recommended_contact_id: string | null;
   reason: string;
 }
 

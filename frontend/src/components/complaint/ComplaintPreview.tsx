@@ -12,10 +12,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { formatIncidentCategory } from '../../types/analysis';
-import {
-  ComplaintChannel,
-  ComplaintDraftResponse,
-} from '../../types/complaint';
+import { ComplaintDraftResponse } from '../../types/complaint';
 import { HandoffResponse } from '../../types/handoff';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
@@ -37,22 +34,22 @@ export interface ComplaintPreviewProps {
   className?: string;
 }
 
-function getInitialSelectedChannel(
+function getInitialSelectedContactId(
   draftResponse: ComplaintDraftResponse
-): ComplaintChannel | '' {
+): string {
   if (draftResponse.route.status !== 'SUGGESTED') {
     return '';
   }
-  const byRoute = draftResponse.route.recommended_channel
+  const byRoute = draftResponse.route.recommended_contact_id
     ? draftResponse.channels.find(
-        (c) => c.channel === draftResponse.route.recommended_channel
+        (c) => c.contact_id === draftResponse.route.recommended_contact_id
       )
     : undefined;
   if (byRoute) {
-    return byRoute.channel;
+    return byRoute.contact_id;
   }
   const byFlag = draftResponse.channels.find((c) => c.recommended);
-  return byFlag ? byFlag.channel : '';
+  return byFlag ? byFlag.contact_id : '';
 }
 
 export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
@@ -63,8 +60,8 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
   onHandoffCreated,
   className = '',
 }) => {
-  const [selectedChannel, setSelectedChannel] = useState<ComplaintChannel | ''>(
-    () => getInitialSelectedChannel(draftResponse)
+  const [selectedContactId, setSelectedContactId] = useState<string>(() =>
+    getInitialSelectedContactId(draftResponse)
   );
   const [subject, setSubject] = useState<string>(draftResponse.draft.subject);
   const [body, setBody] = useState<string>(draftResponse.draft.body);
@@ -73,7 +70,7 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
   const copied = copyState === 'copied';
 
   useEffect(() => {
-    setSelectedChannel(getInitialSelectedChannel(draftResponse));
+    setSelectedContactId(getInitialSelectedContactId(draftResponse));
     setSubject(draftResponse.draft.subject);
     setBody(draftResponse.draft.body);
     setCopyState('idle');
@@ -107,8 +104,8 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
   const needsManualReview =
     draftResponse.route.status === 'NEEDS_MANUAL_REVIEW';
   const hasChannels = draftResponse.channels.length > 0;
-  const selectedOption = selectedChannel
-    ? draftResponse.channels.find((c) => c.channel === selectedChannel) ?? null
+  const selectedOption = selectedContactId
+    ? draftResponse.channels.find((c) => c.contact_id === selectedContactId) ?? null
     : null;
   const canRenderHandoff = Boolean(
     hasChannels &&
@@ -205,11 +202,11 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
           </p>
           <div className="space-y-2 pt-1">
             {draftResponse.channels.map((option) => {
-              const inputId = `destination-${option.channel}`;
-              const isSelected = selectedChannel === option.channel;
+              const inputId = `destination-${option.contact_id}`;
+              const isSelected = selectedContactId === option.contact_id;
               return (
                 <label
-                  key={option.channel}
+                  key={option.contact_id}
                   htmlFor={inputId}
                   className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${
                     isSelected
@@ -221,9 +218,9 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
                     id={inputId}
                     type="radio"
                     name="complaint-destination"
-                    value={option.channel}
+                    value={option.contact_id}
                     checked={isSelected}
-                    onChange={() => setSelectedChannel(option.channel)}
+                    onChange={() => setSelectedContactId(option.contact_id)}
                     className="mt-0.5 h-4 w-4 text-brand-600 focus:ring-brand-500 border-slate-300 shrink-0"
                   />
                   <div className="min-w-0 flex-1 space-y-1 text-xs">

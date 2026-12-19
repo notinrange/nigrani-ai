@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-19
 **Pack version:** v2 — Supabase + social draft + free deployment plan
-**Project state:** M0–M2 done and live-verified; MVP flow implemented; authority contacts moved to a Supabase table with state/city routing and resident social posting (backend done 2026-12-19); owner runs migration 0004, then FE-5 (see §0.1). Inspect code before claiming any implementation.
+**Project state:** M0–M2 done and live-verified; MVP flow implemented; authority contacts moved to a Supabase table with state/city routing and resident social posting (backend done 2026-12-19); migration 0004 live; FE-5 verified; owner Delhi live test next (section 0.1) (see §0.1). Inspect code before claiming any implementation.
 **Target:** Buildathon submission by 2026-11-13 23:59 IST.
 **Owners (since 2026-12-19):** Claude Code = project lead + backend/Supabase/AI/integration + verification of frontend work; Antigravity = frontend/UI (prompts written by Claude Code, relayed by Rahul). Codex removed from the plan; older log entries naming Codex are history. Do not have both agents edit the same files concurrently.
 
@@ -34,39 +34,21 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Never put the report access token in a URL, log or rendered text.
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
-**Task ID: FE-5 — state/city on the report form, contact-based complaint channels, resident social posting**
-**Status:** READY (backend changed and tested 2026-12-19; decisions D-004 revised, D-008, D-009, D-010 in `DECISIONS.md`)
-**Read first:** `API_CONTRACT.md` sections `POST /api/v1/reports`, `GET /api/v1/reports/{report_id}`, `GET /api/v1/jurisdictions` (new), `complaint-draft`, `handoff`, `submissions`, `submission-confirmation`, `social-drafts`. Several response fields were renamed: follow the contract exactly; do not keep the old `channel` enum values.
+**Task ID: FE-6 — fixes from the owner's Delhi live test**
+**Status:** WAITING — do not start. Rahul runs the Delhi live checklist below; Claude Code then rewrites this section with concrete fixes.
 
-**Why:** complaint destinations now come from a database table per state/city (no more fixed CPCB/MCD/CM channels). MCD is now an email channel. Social posts are posted by the resident from their own account (X opens prefilled; Facebook/Instagram = copy text + open the authority page).
+Owner Delhi live checklist (mock AI, real Supabase, migration 0004 applied; check at ~360px and desktop):
+1. Report: photo + description + locality (e.g. "Bhalswa Dairy"), State = Delhi, city empty. Save reference + token.
+2. Look up: details card shows "Delhi"; photo and timeline appear.
+3. Analyse → review: keep category "garbage accumulation", confirm, prepare draft.
+4. Preview: "Municipal Corporation of Delhi (MCD) (email)" is preselected with support-mcd@mcd.nic.in; CM Jan Sunwai is listed too.
+5. Approve → "Open Gmail compose": Gmail opens with To, subject and body filled. Do NOT press Send unless you mean to file a real complaint. Status shows "Compose opened — not sent yet".
+6. Status list shows the MCD row; "I sent it" only if you really sent it.
+7. Repeat steps 3–4 with category "sewage or stagnant water": CM Jan Sunwai should be recommended; "Open official portal" opens the portal.
+8. Social: X + public consent → text tags @MCD_Delhi (garbage only); "Open X to post" opens one tab with the text filled; do not press Post unless you mean it. Facebook/Instagram → copy text + "Open … page" links.
+9. Note anything broken, confusing or badly laid out, with the step number.
 
-1. **Report form (`ReportForm` and its fieldsets)**
-   - Add a **State / UT** select (optional but encouraged, placed next to locality). Use a static list in `frontend/src/types/jurisdiction.ts` with exactly the backend codes in `backend/app/core/jurisdictions.py` (`STATE_NAMES`). Load `GET /api/v1/jurisdictions` once; show covered states first (or mark them "verified contacts available"). If the call fails, still show the full list.
-   - Add an optional **City** text input with a `<datalist>` of the selected state's `cities` from the jurisdictions response. Max 100 chars.
-   - Send `state_code` and `city` as multipart fields only when filled. Include both in the retry payload the form already sends (the backend fingerprints all fields).
-   - Help text: "Used to suggest the right local authority. Leave empty if unsure."
-2. **Report details card:** show `city` and `state_name` when present.
-3. **Types + API client (`types/complaint.ts`, `types/handoff.ts`, `services/api.ts`)**
-   - `ComplaintChannelOption`: `contact_id, authority_name, label, kind ('EMAIL'|'PORTAL'), destination, recommended`. Remove the `ComplaintChannel` enum.
-   - `ComplaintRoute.recommended_contact_id: string | null`.
-   - `HandoffRequest`: `{contact_id, subject, body, user_approved}` exactly.
-   - `HandoffResponse`: `contact_id, authority_name, kind, ...` (no `channel`).
-   - `SubmissionSummary`: `kind, authority_name (string|null), ...` (no `channel`).
-   - Add `getJurisdictions()` (no token).
-4. **Complaint preview + handoff:** destination radios keyed by `contact_id`, label = `label`, show `destination` underneath; preselect `recommended`. Handoff sends `contact_id`. Button text by `kind` ("Open Gmail compose" / "Open official portal"). Keep all FE-3 truthful wording, approval reset and popup handling.
-5. **Status list:** heading per item = `authority_name` (fallback "Email complaint" / "Portal complaint" by `kind`); "I sent it" for EMAIL, "I submitted it" for PORTAL. Keep the "Self-reported by you" label.
-6. **Social section (`SocialShareSection`)**: the resident posts from their own account now.
-   - Platforms: X, Facebook, Instagram (radio, none preselected). Separate public-consent checkbox unchanged (unchecked by default, reset on platform change).
-   - Intro copy: "Optional: post about this on your own social media account. Nigrani AI never posts for you. A social post is not an official complaint. Nigrani AI is independent and not affiliated with any government authority."
-   - After the draft: show the exact `text` (read-only, line breaks kept), character count (`/ 280` for X), `public_locality`, each `privacy_notes` item, `posting_note`, and the tagged authorities (`authority_tags`: name + `@handle` if any).
-   - **X:** primary button "Open X to post" → `window.open(share_url, '_blank')`, then set `opener = null`; popup-blocked fallback link (same pattern as FE-3 `HandoffActions`). **Facebook/Instagram:** "Copy post text" plus one link per tag "Open {authority_name} page" → `profile_url` (`target="_blank" rel="noopener noreferrer"`). Copy button for all platforms.
-   - Status badge: "Draft ready — you post it yourself". Never say "posted" or "published", never auto-open anything, never open more than one tab per click.
-   - Remove the old "No photo will be posted" block and the operator wording.
-7. **Tests:** update existing tests to the new field names; add: state/city sent in multipart only when filled; jurisdictions failure still shows the full state list; handoff body exactly `{contact_id, subject, body, user_approved}`; preview preselects by `recommended`; status list shows `authority_name` and falls back by kind; social X opens `share_url` once with opener severed and shows blocked fallback; Facebook/Instagram show profile links and no share button; Instagram option exists; no "posted/published" claims; links only use URLs from the response.
-
-Run `npm run typecheck`, `npm test`, `npm run build`; report exact results.
-
-**Queued after FE-5:** owner live end-to-end test (needs migration 0004 run first), then deployment prep (M6).
+**Queued after FE-6:** deployment prep (M6).
 
 ## 1. Locked product decisions
 
@@ -143,8 +125,8 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 - [x] M4.2 Claude Code: require separate public-sharing consent and enforce privacy filters.
 - [x] M4.3 Antigravity: exact social post preview, consent checkbox unchecked by default, copy/download actions.
 - [x] M4.6 Claude Code: authority_contacts table (migration 0004), state/city routing, MCD by email, resident posts social from own account (D-004 revised, D-008, D-009, D-010). 2026-12-19.
-- [ ] M4.7 Antigravity: FE-5 (state/city form, contact-based channels, resident social posting).
-- [ ] M4.8 Owner: run migration 0004; confirm support-mcd@mcd.nic.in accepts complaints; add verified rows for other states/cities.
+- [x] M4.7 Antigravity: FE-5 (state/city form, contact-based channels, resident social posting). Verified 2026-12-19.
+- [ ] M4.8 Owner: run migration 0004 (DONE 2026-12-19, /jurisdictions returns Delhi); confirm support-mcd@mcd.nic.in accepts complaints; add verified rows for other states/cities.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
 
@@ -989,7 +971,18 @@ Breaking changes: complaint/handoff/submission/social payloads now use contact_i
 Unverified: support-mcd@mcd.nic.in may be portal support rather than a complaints inbox (owner to confirm; set active=false if so). Live Supabase run not yet done. No contacts outside Delhi; none added from memory.
 Next exact task: owner runs migration 0004 and restarts backend; Antigravity FE-5 per section 0.1.
 
+Date/time: 2026-12-19T18:10:00+05:30
+Agent/tool: Antigravity (implemented) + Claude Code (verified)
+Task ID: FE-5 — state/city form, contact-based channels, resident social posting
+Live check: migration 0004 applied by owner; `GET /api/v1/jurisdictions` -> {"states":[{"code":"DL","name":"Delhi","cities":[]}]}; health ready.
+Review: no stale channel enums/operator wording; state list matches backend STATE_NAMES (36 codes); state_code/city sent only when filled; handoff body {contact_id, subject, body, user_approved}; X share opens one tab with opener severed + blocked fallback; FB/IG profile links from response only; status "Draft ready — you post it yourself". No fixes needed.
+Commands run: npm run typecheck; npm test; npm run build
+Results: typecheck 0 errors; Vitest 7 files, 82/82 passed; build passed (JS 315.67 kB).
+Next exact task: owner Delhi live checklist (section 0.1, FE-6 WAITING).
+
 ## 7. Changelog
+
+- 2026-12-19: FE-5 verified; migration 0004 live; section 0.1 -> FE-6 (waiting on Delhi live test).
 
 - 2026-12-19: M4.6 authority contacts table + state/city routing + resident social posting (backend); section 0.1 -> FE-5 READY.
 

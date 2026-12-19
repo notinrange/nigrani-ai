@@ -10,8 +10,7 @@ import {
   ACK_REFERENCE_PATTERN,
   HandoffStatus,
   SubmissionSummary,
-  formatComplaintChannel,
-  isEmailChannel,
+  getSubmissionHeading,
 } from '../../types/handoff';
 import {
   ApiError,
@@ -229,7 +228,7 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
               variant: 'neutral' as BadgeVariant,
             };
             const confirmed = isConfirmedStatus(sub.status);
-            const emailChannel = isEmailChannel(sub.channel);
+            const emailChannel = sub.kind === 'EMAIL';
             const isEditing = editingId === sub.submission_id;
             const ackInputId = `ack-ref-${sub.submission_id}`;
             const ackErrorId = `ack-err-${sub.submission_id}`;
@@ -243,7 +242,7 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-slate-900">
-                        {formatComplaintChannel(sub.channel)}
+                        {getSubmissionHeading(sub)}
                       </span>
                       <Badge variant={badgeInfo.variant} size="sm">
                         {badgeInfo.label}

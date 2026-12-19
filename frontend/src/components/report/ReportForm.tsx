@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FileText,
   MapPin,
@@ -8,7 +8,11 @@ import {
   Lock,
 } from 'lucide-react';
 import { CreateReportFormData, CreateReportResponse } from '../../types/report';
-import { submitReport } from '../../services/api';
+import {
+  ALL_INDIAN_STATES,
+  JurisdictionState,
+} from '../../types/jurisdiction';
+import { getJurisdictions, submitReport } from '../../services/api';
 import { ImageUpload } from './ImageUpload';
 import { LocationPicker } from './LocationPicker';
 import { ReportSuccessCard } from './ReportSuccessCard';
@@ -33,6 +37,8 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     description: '',
     locality: '',
     landmark: '',
+    state_code: '',
+    city: '',
     latitude: null,
     longitude: null,
     contact_name: '',
@@ -42,11 +48,40 @@ export const ReportForm: React.FC<ReportFormProps> = ({
     consent_ai_processing: false,
   });
 
+  const [coveredStates, setCoveredStates] = useState<JurisdictionState[]>([]);
   const [contactSectionOpen, setContactSectionOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedReport, setSubmittedReport] = useState<CreateReportResponse | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getJurisdictions()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.states)) {
+          setCoveredStates(res.states);
+        }
+      })
+      .catch(() => {
+        // Fallback silently: full static list of Indian states/UTs remains available.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const coveredCodeSet = new Set(coveredStates.map((s) => s.code.toUpperCase()));
+  const coveredStateOptions = ALL_INDIAN_STATES.filter((s) =>
+    coveredCodeSet.has(s.code)
+  );
+  const otherStateOptions = ALL_INDIAN_STATES.filter(
+    (s) => !coveredCodeSet.has(s.code)
+  );
+  const selectedCoveredState = coveredStates.find(
+    (s) => s.code.toUpperCase() === formData.state_code.toUpperCase()
+  );
+  const citySuggestions = selectedCoveredState?.cities ?? [];
 
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -66,6 +101,10 @@ export const ReportForm: React.FC<ReportFormProps> = ({
 
     if (!formData.locality.trim()) {
       newErrors.locality = 'Locality or sector is required (e.g., Bhalswa Dairy, North West Delhi).';
+    }
+
+    if (formData.city.trim().length > 100) {
+      newErrors.city = 'City name must be 100 characters or fewer.';
     }
 
     if (!formData.consent_ai_processing) {
@@ -125,6 +164,8 @@ export const ReportForm: React.FC<ReportFormProps> = ({
       description: '',
       locality: '',
       landmark: '',
+      state_code: '',
+      city: '',
       latitude: null,
       longitude: null,
       contact_name: '',
@@ -416,6 +457,94 @@ export const ReportForm: React.FC<ReportFormProps> = ({
                 </p>
               )}
             </div>
+
+            {/* State / UT & City (Optional, used for authority routing) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="min-w-0">
+                <label
+                  htmlFor="incident-state"
+                  className="block text-sm font-semibold text-slate-800 mb-1"
+                >
+                  State / UT <span className="text-xs font-normal text-slate-500">(Optional)</span>
+                </label>
+                <select
+                  id="incident-state"
+                  value={formData.state_code}
+                  onChange={(e) =>
+                    setFormData({ ...formData, state_code: e.target.value })
+                  }
+                  aria-describedby="jurisdiction-helper-text"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
+                >
+                  <option value="">Select State / UT</option>
+                  {coveredStateOptions.length > 0 ? (
+                    <>
+                      <optgroup label="Verified contacts available">
+                        {coveredStateOptions.map((st) => (
+                          <option key={st.code} value={st.code}>
+                            {st.name} (verified contacts available)
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="All other States / UTs">
+                        {otherStateOptions.map((st) => (
+                          <option key={st.code} value={st.code}>
+                            {st.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </>
+                  ) : (
+                    ALL_INDIAN_STATES.map((st) => (
+                      <option key={st.code} value={st.code}>
+                        {st.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="min-w-0">
+                <label
+                  htmlFor="incident-city"
+                  className="block text-sm font-semibold text-slate-800 mb-1"
+                >
+                  City <span className="text-xs font-normal text-slate-500">(Optional)</span>
+                </label>
+                <input
+                  id="incident-city"
+                  type="text"
+                  maxLength={100}
+                  list="jurisdiction-city-list"
+                  value={formData.city}
+                  onChange={(e) => {
+                    setFormData({ ...formData, city: e.target.value });
+                    if (errors.city) setErrors({ ...errors, city: '' });
+                  }}
+                  placeholder="e.g., Ahmedabad"
+                  aria-invalid={Boolean(errors.city) || undefined}
+                  aria-describedby={errors.city ? 'city-error' : 'jurisdiction-helper-text'}
+                  className={`w-full px-3.5 py-2.5 text-sm rounded-lg border transition-colors ${
+                    errors.city
+                      ? 'border-rose-300 focus:border-rose-500 bg-rose-50/20'
+                      : 'border-slate-300 focus:border-brand-500'
+                  }`}
+                />
+                <datalist id="jurisdiction-city-list">
+                  {citySuggestions.map((cityName) => (
+                    <option key={cityName} value={cityName} />
+                  ))}
+                </datalist>
+                {errors.city && (
+                  <p id="city-error" role="alert" className="text-xs text-rose-600 mt-1 font-medium">
+                    {errors.city}
+                  </p>
+                )}
+              </div>
+            </div>
+            <p id="jurisdiction-helper-text" className="text-xs text-slate-500 -mt-2">
+              Used to suggest the right local authority. Leave empty if unsure.
+            </p>
 
             {/* Landmark (Optional) */}
             <div>

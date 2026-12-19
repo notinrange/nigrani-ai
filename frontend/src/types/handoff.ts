@@ -1,12 +1,12 @@
 /**
- * Types and schemas for complaint handoff, per-channel status, and self-reported confirmation.
+ * Types and schemas for complaint handoff, per-contact status, and self-reported confirmation.
  * Strictly matches API_CONTRACT.md sections:
  * - POST /api/v1/reports/{report_id}/handoff
  * - GET /api/v1/reports/{report_id}/submissions
  * - POST /api/v1/reports/{report_id}/submission-confirmation
  */
 
-import { ComplaintChannel, ComplaintChannelKind } from './complaint';
+import { ComplaintChannelKind } from './complaint';
 
 export type HandoffStatus =
   | 'COMPOSE_OPENED'
@@ -15,7 +15,7 @@ export type HandoffStatus =
   | 'USER_CONFIRMED_SUBMITTED';
 
 export interface HandoffRequest {
-  channel: ComplaintChannel;
+  contact_id: string;
   subject: string;
   body: string;
   user_approved: boolean;
@@ -23,7 +23,8 @@ export interface HandoffRequest {
 
 export interface HandoffResponse {
   submission_id: string;
-  channel: ComplaintChannel;
+  contact_id: string;
+  authority_name: string;
   kind: ComplaintChannelKind;
   status: HandoffStatus;
   destination: string;
@@ -43,7 +44,8 @@ export interface SubmissionConfirmationRequest {
 
 export interface SubmissionSummary {
   submission_id: string;
-  channel: ComplaintChannel;
+  kind: ComplaintChannelKind;
+  authority_name: string | null;
   status: HandoffStatus;
   self_reported: boolean;
   acknowledgement_reference: string | null;
@@ -57,21 +59,12 @@ export interface SubmissionListResponse {
   submissions: SubmissionSummary[];
 }
 
-export const COMPLAINT_CHANNEL_LABELS: Record<ComplaintChannel, string> = {
-  CPCB_EMAIL: 'CPCB email',
-  MCD_GUIDED: 'MCD official portal',
-  CM_JANSUNWAI_GUIDED: 'CM Jan Sunwai portal (Delhi)',
-};
-
-export function formatComplaintChannel(channel: ComplaintChannel | string): string {
-  if (channel in COMPLAINT_CHANNEL_LABELS) {
-    return COMPLAINT_CHANNEL_LABELS[channel as ComplaintChannel];
-  }
-  return channel.replace(/_/g, ' ');
-}
-
-export function isEmailChannel(channel: ComplaintChannel): boolean {
-  return channel === 'CPCB_EMAIL';
+export function getSubmissionHeading(
+  submission: Pick<SubmissionSummary, 'authority_name' | 'kind'>
+): string {
+  const name = submission.authority_name?.trim();
+  if (name) return name;
+  return submission.kind === 'EMAIL' ? 'Email complaint' : 'Portal complaint';
 }
 
 export const ACK_REFERENCE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9./_#:\- ]{0,99}$/;

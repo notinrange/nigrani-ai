@@ -10,23 +10,25 @@ import {
 import { ComplaintChannelOption } from '../types/complaint';
 import { HandoffResponse, SubmissionSummary } from '../types/handoff';
 
-describe('FE-3 Handoff & Submission Confirmation', () => {
+describe('FE-3 / FE-5 Handoff & Submission Confirmation', () => {
   const mockReportId = 'rep_fe3_001';
   const mockAccessToken = 'tok_secret_fe3_999';
 
-  const emailChannel: ComplaintChannelOption = {
-    channel: 'CPCB_EMAIL',
-    label: 'CPCB email',
+  const emailContact: ComplaintChannelOption = {
+    contact_id: 'contact_mcd_001',
+    authority_name: 'Municipal Corporation of Delhi (MCD)',
+    label: 'Municipal Corporation of Delhi (MCD) (email)',
     kind: 'EMAIL',
-    destination: 'complaints@example.org',
+    destination: 'support-mcd@mcd.nic.in',
     recommended: true,
   };
 
-  const portalChannel: ComplaintChannelOption = {
-    channel: 'MCD_GUIDED',
-    label: 'MCD official portal',
+  const portalContact: ComplaintChannelOption = {
+    contact_id: 'contact_cm_002',
+    authority_name: 'CM Jan Sunwai (Delhi)',
+    label: 'CM Jan Sunwai (Delhi) (official portal)',
     kind: 'PORTAL',
-    destination: 'https://mcdonline.nic.in/',
+    destination: 'https://cmjansunwai.delhi.gov.in/onlineComplaint',
     recommended: false,
   };
 
@@ -36,13 +38,14 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
 
   const emailHandoffResponse: HandoffResponse = {
     submission_id: 'sub_email_001',
-    channel: 'CPCB_EMAIL',
+    contact_id: 'contact_mcd_001',
+    authority_name: 'Municipal Corporation of Delhi (MCD)',
     kind: 'EMAIL',
     status: 'COMPOSE_OPENED',
-    destination: 'complaints@example.org',
+    destination: 'support-mcd@mcd.nic.in',
     compose_url:
-      'https://mail.google.com/mail/?view=cm&fs=1&to=complaints%40example.org&su=Test&body=Details',
-    fallback_url: 'mailto:complaints@example.org?subject=Test&body=Details',
+      'https://mail.google.com/mail/?view=cm&fs=1&to=support-mcd%40mcd.nic.in&su=Test&body=Details',
+    fallback_url: 'mailto:support-mcd@mcd.nic.in?subject=Test&body=Details',
     official_url: null,
     copy_text: `${validSubject}\n\n${validBody}`,
     attachment_instruction:
@@ -54,13 +57,14 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
 
   const portalHandoffResponse: HandoffResponse = {
     submission_id: 'sub_portal_001',
-    channel: 'MCD_GUIDED',
+    contact_id: 'contact_cm_002',
+    authority_name: 'CM Jan Sunwai (Delhi)',
     kind: 'PORTAL',
     status: 'PORTAL_OPENED',
-    destination: 'https://mcdonline.nic.in/',
+    destination: 'https://cmjansunwai.delhi.gov.in/onlineComplaint',
     compose_url: null,
     fallback_url: null,
-    official_url: 'https://mcdonline.nic.in/',
+    official_url: 'https://cmjansunwai.delhi.gov.in/onlineComplaint',
     copy_text: `${validSubject}\n\n${validBody}`,
     attachment_instruction:
       'Attach the original incident photo yourself before sending or submitting. Nigrani AI cannot attach it for you.',
@@ -107,7 +111,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       <HandoffActions
         reportId={mockReportId}
         accessToken={mockAccessToken}
-        selectedOption={emailChannel}
+        selectedOption={emailContact}
         subject={validSubject}
         body={validBody}
         onHandoffCreated={vi.fn()}
@@ -126,7 +130,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       <HandoffActions
         reportId={mockReportId}
         accessToken={mockAccessToken}
-        selectedOption={portalChannel}
+        selectedOption={portalContact}
         subject={validSubject}
         body="Too short"
         onHandoffCreated={vi.fn()}
@@ -139,7 +143,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
     expect(portalBtn).toBeDisabled();
   });
 
-  it('calls handoff with exact contract body, opens Gmail compose with opener severed, shows mailto fallback and truthful status', async () => {
+  it('calls handoff with exact contract body {contact_id, subject, body, user_approved}, opens Gmail compose with opener severed, shows mailto fallback and truthful status', async () => {
     const fetchSpy = vi.fn().mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -155,7 +159,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       <HandoffActions
         reportId={mockReportId}
         accessToken={mockAccessToken}
-        selectedOption={emailChannel}
+        selectedOption={emailContact}
         subject={validSubject}
         body={validBody}
         onHandoffCreated={onHandoffCreated}
@@ -183,25 +187,24 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
     >;
     expect(Object.keys(parsedBody).sort()).toEqual([
       'body',
-      'channel',
+      'contact_id',
       'subject',
       'user_approved',
     ]);
     expect(parsedBody).toEqual({
-      channel: 'CPCB_EMAIL',
+      contact_id: 'contact_mcd_001',
       subject: validSubject,
       body: validBody,
       user_approved: true,
     });
     expect(parsedBody).not.toHaveProperty('destination');
+    expect(parsedBody).not.toHaveProperty('channel');
 
     expect(openSpy).toHaveBeenCalledWith(emailHandoffResponse.compose_url, '_blank');
-    // Opener link is severed, and a successful open is NOT reported as blocked.
     expect(openedTab.opener).toBeNull();
     expect(screen.queryByText(/blocked the new tab/i)).toBeNull();
     expect(onHandoffCreated).toHaveBeenCalledWith(emailHandoffResponse);
 
-    // Truthful status and disclosures
     expect(
       await screen.findByText('Compose opened — not sent yet')
     ).toBeInTheDocument();
@@ -210,13 +213,11 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       screen.getByText(emailHandoffResponse.attachment_instruction)
     ).toBeInTheDocument();
 
-    // Must never display raw compose_url text or access token
     expect(container.textContent).not.toContain(
       emailHandoffResponse.compose_url as string
     );
     expect(container.innerHTML).not.toContain(mockAccessToken);
 
-    // Email includes mailto fallback link
     const mailtoLink = screen.getByRole('link', {
       name: /Use my default email app instead/i,
     });
@@ -225,7 +226,6 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       emailHandoffResponse.fallback_url
     );
 
-    // Must not claim completed submission/filing/sending
     expect(container.textContent).not.toMatch(/You reported: sent/i);
     expect(container.textContent).not.toMatch(/\bfiled\b|\bregistered\b/i);
   });
@@ -244,7 +244,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       <HandoffActions
         reportId={mockReportId}
         accessToken={mockAccessToken}
-        selectedOption={portalChannel}
+        selectedOption={portalContact}
         subject={validSubject}
         body={validBody}
         onHandoffCreated={vi.fn()}
@@ -261,9 +261,11 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
     expect(
       await screen.findByText('Portal opened — submit it there')
     ).toBeInTheDocument();
-    expect(openSpy).toHaveBeenCalledWith(portalHandoffResponse.official_url, '_blank');
+    expect(openSpy).toHaveBeenCalledWith(
+      portalHandoffResponse.official_url,
+      '_blank'
+    );
 
-    // Popup blocked fallback link shown
     expect(
       screen.getByText(/Your browser blocked the new tab/i)
     ).toBeInTheDocument();
@@ -276,7 +278,6 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
     );
     expect(portalFallbackLink).toHaveAttribute('rel', 'noopener noreferrer');
 
-    // No mailto fallback link for portal
     expect(
       screen.queryByRole('link', { name: /Use my default email app instead/i })
     ).not.toBeInTheDocument();
@@ -302,11 +303,12 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
     expect(await screen.findByText(/No handoffs yet\./i)).toBeInTheDocument();
   });
 
-  it('renders all 4 submission statuses with truthful badges and self-reported labels', async () => {
+  it('renders authority_name, falls back by kind when null, and displays all 4 statuses with self-reported labels', async () => {
     const submissions: SubmissionSummary[] = [
       {
         submission_id: 'sub_1',
-        channel: 'CPCB_EMAIL',
+        kind: 'EMAIL',
+        authority_name: null,
         status: 'COMPOSE_OPENED',
         self_reported: false,
         acknowledgement_reference: null,
@@ -316,7 +318,8 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       },
       {
         submission_id: 'sub_2',
-        channel: 'MCD_GUIDED',
+        kind: 'PORTAL',
+        authority_name: null,
         status: 'PORTAL_OPENED',
         self_reported: false,
         acknowledgement_reference: null,
@@ -326,7 +329,8 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       },
       {
         submission_id: 'sub_3',
-        channel: 'CPCB_EMAIL',
+        kind: 'EMAIL',
+        authority_name: 'Municipal Corporation of Delhi (MCD)',
         status: 'USER_CONFIRMED_SENT',
         self_reported: true,
         acknowledgement_reference: null,
@@ -336,7 +340,8 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       },
       {
         submission_id: 'sub_4',
-        channel: 'CM_JANSUNWAI_GUIDED',
+        kind: 'PORTAL',
+        authority_name: 'CM Jan Sunwai (Delhi)',
         status: 'USER_CONFIRMED_SUBMITTED',
         self_reported: true,
         acknowledgement_reference: 'CMJS/2026/7788',
@@ -362,9 +367,17 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       />
     );
 
+    // Fallback headings when authority_name is null
+    expect(await screen.findByText('Email complaint')).toBeInTheDocument();
+    expect(screen.getByText('Portal complaint')).toBeInTheDocument();
+
+    // Named authorities
     expect(
-      await screen.findByText('Compose opened — not sent')
+      screen.getByText('Municipal Corporation of Delhi (MCD)')
     ).toBeInTheDocument();
+    expect(screen.getByText('CM Jan Sunwai (Delhi)')).toBeInTheDocument();
+
+    expect(screen.getByText('Compose opened — not sent')).toBeInTheDocument();
     expect(screen.getByText('Portal opened — not submitted')).toBeInTheDocument();
     expect(screen.getByText('You reported: sent')).toBeInTheDocument();
     expect(screen.getByText('You reported: submitted')).toBeInTheDocument();
@@ -385,7 +398,8 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
   it('validates acknowledgement number and confirms submission with and without reference', async () => {
     const openedEmail: SubmissionSummary = {
       submission_id: 'sub_confirm_email',
-      channel: 'CPCB_EMAIL',
+      kind: 'EMAIL',
+      authority_name: 'Municipal Corporation of Delhi (MCD)',
       status: 'COMPOSE_OPENED',
       self_reported: false,
       acknowledgement_reference: null,
@@ -403,7 +417,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
 
     const confirmedWithAck: SubmissionSummary = {
       ...confirmedWithoutAck,
-      acknowledgement_reference: 'CPCB/2026/001',
+      acknowledgement_reference: 'MCD/2026/001',
       acknowledgement_reference_source: 'RESIDENT',
     };
 
@@ -443,7 +457,6 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       /Acknowledgement \/ complaint number \(optional\)/i
     );
 
-    // Invalid leading character
     fireEvent.change(ackInput, { target: { value: '-BAD-REF' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm I sent it' }));
     expect(
@@ -455,14 +468,12 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       )
     ).toHaveLength(0);
 
-    // Disallowed symbol
     fireEvent.change(ackInput, { target: { value: 'REF@123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm I sent it' }));
     expect(
       await screen.findByText(/starting with a letter or digit/i)
     ).toBeInTheDocument();
 
-    // Clear and confirm without acknowledgement number
     fireEvent.change(ackInput, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm I sent it' }));
 
@@ -474,20 +485,19 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
     );
     expect(firstConfirmBody).toEqual({ submission_id: 'sub_confirm_email' });
 
-    // Now add acknowledgement number on confirmed item
     fireEvent.click(
       screen.getByRole('button', { name: 'Add complaint number' })
     );
     fireEvent.change(
       screen.getByLabelText(/Acknowledgement \/ complaint number \(optional\)/i),
-      { target: { value: 'CPCB/2026/001' } }
+      { target: { value: 'MCD/2026/001' } }
     );
     fireEvent.click(
       screen.getByRole('button', { name: 'Save complaint number' })
     );
 
     expect(
-      await screen.findByText(/Number you provided: CPCB\/2026\/001/i)
+      await screen.findByText(/Number you provided: MCD\/2026\/001/i)
     ).toBeInTheDocument();
   });
 
@@ -496,7 +506,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       name: 'createHandoff 401',
       fn: () =>
         createHandoff(mockReportId, mockAccessToken, {
-          channel: 'CPCB_EMAIL',
+          contact_id: 'contact_mcd_001',
           subject: validSubject,
           body: validBody,
           user_approved: true,
@@ -509,7 +519,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       name: 'createHandoff 404 REPORT_ACCESS_DENIED',
       fn: () =>
         createHandoff(mockReportId, mockAccessToken, {
-          channel: 'CPCB_EMAIL',
+          contact_id: 'contact_mcd_001',
           subject: validSubject,
           body: validBody,
           user_approved: true,
@@ -522,7 +532,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       name: 'createHandoff 409 COMPLAINT_DRAFT_REQUIRED',
       fn: () =>
         createHandoff(mockReportId, mockAccessToken, {
-          channel: 'CPCB_EMAIL',
+          contact_id: 'contact_mcd_001',
           subject: validSubject,
           body: validBody,
           user_approved: true,
@@ -535,7 +545,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       name: 'createHandoff 409 CHANNEL_NOT_AVAILABLE',
       fn: () =>
         createHandoff(mockReportId, mockAccessToken, {
-          channel: 'CPCB_EMAIL',
+          contact_id: 'contact_mcd_001',
           subject: validSubject,
           body: validBody,
           user_approved: true,
@@ -548,7 +558,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       name: 'createHandoff 422 USER_APPROVAL_REQUIRED',
       fn: () =>
         createHandoff(mockReportId, mockAccessToken, {
-          channel: 'CPCB_EMAIL',
+          contact_id: 'contact_mcd_001',
           subject: validSubject,
           body: validBody,
           user_approved: false,
@@ -561,7 +571,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       name: 'createHandoff 422 VALIDATION_ERROR',
       fn: () =>
         createHandoff(mockReportId, mockAccessToken, {
-          channel: 'CPCB_EMAIL',
+          contact_id: 'contact_mcd_001',
           subject: validSubject,
           body: validBody,
           user_approved: true,
@@ -574,7 +584,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
       name: 'createHandoff 503',
       fn: () =>
         createHandoff(mockReportId, mockAccessToken, {
-          channel: 'CPCB_EMAIL',
+          contact_id: 'contact_mcd_001',
           subject: validSubject,
           body: validBody,
           user_approved: true,
@@ -635,7 +645,7 @@ describe('FE-3 Handoff & Submission Confirmation', () => {
 
     await expect(
       createHandoff(mockReportId, mockAccessToken, {
-        channel: 'CPCB_EMAIL',
+        contact_id: 'contact_mcd_001',
         subject: validSubject,
         body: validBody,
         user_approved: true,
