@@ -91,6 +91,10 @@ Verified authority channels used for routing and social tags. Columns: `id`, `st
 
 Migration 0004 also adds `reports.state_code`, `reports.city`, `report_submissions.authority_contact_id` and `report_submissions.authority_name`, and widens the submissions channel check to `EMAIL`, `PORTAL`, `SOCIAL_X`, `SOCIAL_FACEBOOK`, `SOCIAL_INSTAGRAM` (legacy values kept).
 
+### `reports.user_id` (migration 0005)
+
+Optional owner (`auth.users.id`, `on delete set null`) for reports created while signed in. Indexed by `(user_id, created_at desc)`. Null for anonymous reports.
+
 ## 3. Storage
 
 Create a **private** Supabase Storage bucket:

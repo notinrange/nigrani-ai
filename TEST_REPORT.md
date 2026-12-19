@@ -797,3 +797,10 @@ npm test          -> 7 files, 82 passed
 npm run build     -> passed (JS 315.67 kB)
 GET /api/v1/jurisdictions (live) -> Delhi listed
 ```
+
+## M4.9 optional Google sign-in backend (2026-12-19, Claude Code)
+```text
+AI_PROVIDER=mock python -m pytest -q -> 201 passed
+```
+Covered: owner opens own report with bearer only (no TTL); stranger bearer and anonymous reports denied (generic 404); report token still works for anyone; owner scope resets after request; Supabase verification maps invalid -> 401 AUTH_INVALID, outage -> 503 AUTH_UNAVAILABLE; malformed Authorization -> 401; /me/reports requires sign-in and returns only the user's reports.
+Not run: live Google sign-in (owner setup + migration 0005 pending).

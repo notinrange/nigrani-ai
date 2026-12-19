@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from app.core.auth import current_owner_id
 from app.core.jurisdictions import state_name
 from app.core.errors import ReportAccessDeniedError
 from app.core.tokens import verify_report_access_token
@@ -138,16 +139,26 @@ def _authorize_report_row(
     except (KeyError, TypeError, ValueError) as exc:
         raise ReportAccessDeniedError() from exc
 
-    stored_hash = row.get("access_token_hash")
-    if not isinstance(stored_hash, str) or not verify_report_access_token(access_token, stored_hash):
-        raise ReportAccessDeniedError()
+    owner_id = current_owner_id()
+    row_user = row.get("user_id")
+    is_owner = owner_id is not None and row_user is not None and str(row_user) == owner_id
 
-    submitted_at = _parse_timestamp(row.get("created_at"))
-    current_time = now or datetime.now(timezone.utc)
-    if current_time.tzinfo is None:
-        current_time = current_time.replace(tzinfo=timezone.utc)
-    if current_time >= submitted_at + timedelta(days=token_ttl_days):
-        raise ReportAccessDeniedError()
+    if not is_owner:
+        # Anonymous path: the report access token must match and be within its lifetime.
+        stored_hash = row.get("access_token_hash")
+        if (
+            not access_token
+            or not isinstance(stored_hash, str)
+            or not verify_report_access_token(access_token, stored_hash)
+        ):
+            raise ReportAccessDeniedError()
+
+        submitted_at = _parse_timestamp(row.get("created_at"))
+        current_time = now or datetime.now(timezone.utc)
+        if current_time.tzinfo is None:
+            current_time = current_time.replace(tzinfo=timezone.utc)
+        if current_time >= submitted_at + timedelta(days=token_ttl_days):
+            raise ReportAccessDeniedError()
 
     object_path = row.get("image_storage_key")
     if not isinstance(object_path, str) or not object_path:

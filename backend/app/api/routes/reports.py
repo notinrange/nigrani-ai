@@ -12,6 +12,7 @@ from app.api.deps import (
     get_supabase_provider,
 )
 from app.core.analysis_concurrency import AnalysisInFlightRegistry
+from app.core.auth import AuthUser, acting_as, get_optional_user
 from app.core.errors import ReportAccessDeniedError, ReportAccessTokenRequiredError
 from app.core.idempotency import hash_idempotency_key, hash_report_payload, validate_idempotency_key
 from app.core.settings import Settings
@@ -67,6 +68,7 @@ async def create_report(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    user: AuthUser | None = Depends(get_optional_user),
 ) -> ReportCreateResponse:
     form = ReportCreateForm(
         description=description,
@@ -113,6 +115,7 @@ async def create_report(
         storage=storage,
         idempotency_key_hash=idempotency_key_hash,
         payload_hash=payload_hash,
+        user_id=user.id if user else None,
     )
 
 
@@ -129,21 +132,23 @@ async def create_report_analysis(
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
     provider: AnalysisProvider = Depends(get_analysis_provider),
     in_flight: AnalysisInFlightRegistry = Depends(get_analysis_in_flight_registry),
 ) -> IncidentAnalysisResponse:
-    token, client_key = _require_report_access_token(request, access_token, throttle)
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
     repository, storage = _private_report_dependencies(settings, supabase_provider)
     try:
-        return await analyze_report(
-            report_id=report_id,
-            access_token=token,
-            settings=settings,
-            provider=provider,
-            repository=repository,
-            storage=storage,
-            in_flight=in_flight,
-        )
+        with acting_as(user):
+            return await analyze_report(
+                report_id=report_id,
+                access_token=token,
+                settings=settings,
+                provider=provider,
+                repository=repository,
+                storage=storage,
+                in_flight=in_flight,
+            )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise
@@ -163,17 +168,19 @@ def create_complaint_draft_route(
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
 ) -> ComplaintDraftResponse:
-    token, client_key = _require_report_access_token(request, access_token, throttle)
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
     repository, _storage = _private_report_dependencies(settings, supabase_provider)
     try:
-        return create_complaint_draft(
-            report_id=report_id,
-            access_token=token,
-            request=body,
-            settings=settings,
-            repository=repository,
-        )
+        with acting_as(user):
+            return create_complaint_draft(
+                report_id=report_id,
+                access_token=token,
+                request=body,
+                settings=settings,
+                repository=repository,
+            )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise
@@ -193,17 +200,19 @@ def create_handoff_route(
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
 ) -> HandoffResponse:
-    token, client_key = _require_report_access_token(request, access_token, throttle)
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
     repository, _storage = _private_report_dependencies(settings, supabase_provider)
     try:
-        return create_handoff(
-            report_id=report_id,
-            access_token=token,
-            request=body,
-            settings=settings,
-            repository=repository,
-        )
+        with acting_as(user):
+            return create_handoff(
+                report_id=report_id,
+                access_token=token,
+                request=body,
+                settings=settings,
+                repository=repository,
+            )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise
@@ -223,17 +232,19 @@ def confirm_submission_route(
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
 ) -> SubmissionSummary:
-    token, client_key = _require_report_access_token(request, access_token, throttle)
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
     repository, _storage = _private_report_dependencies(settings, supabase_provider)
     try:
-        return confirm_submission(
-            report_id=report_id,
-            access_token=token,
-            request=body,
-            settings=settings,
-            repository=repository,
-        )
+        with acting_as(user):
+            return confirm_submission(
+                report_id=report_id,
+                access_token=token,
+                request=body,
+                settings=settings,
+                repository=repository,
+            )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise
@@ -251,16 +262,18 @@ def list_submissions_route(
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
 ) -> SubmissionListResponse:
-    token, client_key = _require_report_access_token(request, access_token, throttle)
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
     repository, _storage = _private_report_dependencies(settings, supabase_provider)
     try:
-        return list_submissions(
-            report_id=report_id,
-            access_token=token,
-            settings=settings,
-            repository=repository,
-        )
+        with acting_as(user):
+            return list_submissions(
+                report_id=report_id,
+                access_token=token,
+                settings=settings,
+                repository=repository,
+            )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise
@@ -280,17 +293,19 @@ def create_social_draft_route(
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
 ) -> SocialDraftResponse:
-    token, client_key = _require_report_access_token(request, access_token, throttle)
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
     repository, _storage = _private_report_dependencies(settings, supabase_provider)
     try:
-        return create_social_draft(
-            report_id=report_id,
-            access_token=token,
-            request=body,
-            settings=settings,
-            repository=repository,
-        )
+        with acting_as(user):
+            return create_social_draft(
+                report_id=report_id,
+                access_token=token,
+                request=body,
+                settings=settings,
+                repository=repository,
+            )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise
@@ -300,14 +315,17 @@ def _require_report_access_token(
     request: Request,
     access_token: str | None,
     throttle: ReportAccessThrottle,
+    user: AuthUser | None = None,
 ) -> tuple[str, str]:
+    """A report access token, or a signed-in user who owns the report, is required."""
+
     client_key = request.client.host if request.client else "unknown"
     if throttle.is_blocked(client_key):
         raise ReportAccessDeniedError()
-    if not access_token:
+    if not access_token and user is None:
         throttle.record_failure(client_key)
         raise ReportAccessTokenRequiredError()
-    return access_token, client_key
+    return access_token or "", client_key
 
 
 def _record_access_denial(throttle: ReportAccessThrottle, client_key: str) -> None:
@@ -337,18 +355,20 @@ def retrieve_report_by_reference(
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
 ) -> ReportDetailResponse:
-    token, client_key = _require_report_access_token(request, access_token, throttle)
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
     repository, storage = _private_report_dependencies(settings, supabase_provider)
     try:
-        return get_report_for_reference_access(
-            reference=reference,
-            access_token=token,
-            repository=repository,
-            storage=storage,
-            token_ttl_days=settings.report_access_token_ttl_days,
-            signed_url_ttl_seconds=settings.report_evidence_signed_url_ttl_seconds,
-        )
+        with acting_as(user):
+            return get_report_for_reference_access(
+                reference=reference,
+                access_token=token,
+                repository=repository,
+                storage=storage,
+                token_ttl_days=settings.report_access_token_ttl_days,
+                signed_url_ttl_seconds=settings.report_evidence_signed_url_ttl_seconds,
+            )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise
@@ -366,19 +386,21 @@ def retrieve_report(
     settings: Settings = Depends(get_app_settings),
     supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
     throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
 ) -> ReportDetailResponse:
-    token, client_key = _require_report_access_token(request, access_token, throttle)
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
 
     repository, storage = _private_report_dependencies(settings, supabase_provider)
     try:
-        return get_report_for_access(
-            report_id=report_id,
-            access_token=token,
-            repository=repository,
-            storage=storage,
-            token_ttl_days=settings.report_access_token_ttl_days,
-            signed_url_ttl_seconds=settings.report_evidence_signed_url_ttl_seconds,
-        )
+        with acting_as(user):
+            return get_report_for_access(
+                report_id=report_id,
+                access_token=token,
+                repository=repository,
+                storage=storage,
+                token_ttl_days=settings.report_access_token_ttl_days,
+                signed_url_ttl_seconds=settings.report_evidence_signed_url_ttl_seconds,
+            )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise

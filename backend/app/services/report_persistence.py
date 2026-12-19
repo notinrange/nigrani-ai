@@ -46,6 +46,7 @@ def persist_report(
     storage: SupabaseEvidenceStorage,
     idempotency_key_hash: str | None = None,
     payload_hash: str | None = None,
+    user_id: str | None = None,
 ) -> ReportCreateResponse:
     """Persist once per key, cleaning up evidence on every failed insert."""
 
@@ -86,6 +87,7 @@ def persist_report(
         "consent_ai_processing_at": datetime.now(timezone.utc).isoformat(),
         "idempotency_key_hash": idempotency_key_hash,
         "idempotency_payload_hash": payload_hash,
+        "user_id": user_id,
     }
 
     try:

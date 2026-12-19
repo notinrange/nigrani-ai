@@ -308,6 +308,7 @@ def test_valid_multipart_route_returns_created_response() -> None:
             consent_ai_processing=True,
             settings=Settings(_env_file=None),
             supabase_provider=FakeProvider(),
+            user=None,
         )
     )
 

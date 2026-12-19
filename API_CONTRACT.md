@@ -11,6 +11,48 @@ Base path: `/api/v1`. JSON responses use snake_case. UUIDs are strings. All time
 - Every report has an opaque access token returned once; store only its hash in DB. Use a header such as `X-Report-Access-Token` for report-specific operations. Token must be high entropy, compared safely and rate limited.
 - Admin/operator social publication actions require a separate protected operator credential/session. Do not ship it to browser bundles.
 
+## Optional sign-in (D-011)
+
+Residents may sign in with Google through Supabase Auth in the browser. The
+frontend then sends the Supabase access token to this backend only, as
+`Authorization: Bearer <token>`. The backend verifies it with Supabase Auth on each
+request and uses only the user id (and email for display).
+
+- Sign-in is optional; anonymous reporting with the report access token is unchanged.
+- `POST /api/v1/reports` with a valid bearer links the report to the user.
+- Every report endpoint that requires `X-Report-Access-Token` also accepts a
+  bearer token instead, but only for reports linked to that user. Owner access does
+  not expire after 30 days. A bearer for a different user gets the same generic
+  `404` `REPORT_ACCESS_DENIED`. Anonymous reports are never accessible by bearer.
+- Sending neither header returns `401` `REPORT_ACCESS_TOKEN_REQUIRED`. An invalid,
+  expired or malformed bearer returns `401` `AUTH_INVALID` (sign in again); if
+  Supabase Auth cannot be reached, `503` `AUTH_UNAVAILABLE`.
+- The Supabase token is never logged, stored or returned.
+
+## `GET /api/v1/me/reports`
+
+Requires a bearer token (else `401` `AUTH_REQUIRED`). Lists the signed-in
+resident's own reports, newest first, at most 50.
+
+```json
+{
+  "email": "resident@example.com",
+  "reports": [
+    {
+      "report_id": "uuid",
+      "reference": "NG-2026-ABC234",
+      "status": "DRAFT_READY",
+      "locality": "Bhalswa Dairy",
+      "state_name": "Delhi",
+      "city": null,
+      "submitted_at": "2026-12-19T09:00:00Z"
+    }
+  ]
+}
+```
+
+Open one with `GET /api/v1/reports/{report_id}` using the bearer token.
+
 ## `GET /health` or `GET /api/v1/health`
 
 Returns app status and dependency readiness. Do not expose secret values or internal connection strings.

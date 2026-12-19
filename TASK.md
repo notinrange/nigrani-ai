@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-19
 **Pack version:** v2 — Supabase + social draft + free deployment plan
-**Project state:** M0–M2 done and live-verified; MVP flow implemented; authority contacts moved to a Supabase table with state/city routing and resident social posting (backend done 2026-12-19); migration 0004 live; FE-5 verified; owner Delhi live test next (section 0.1) (see §0.1). Inspect code before claiming any implementation.
+**Project state:** M0–M2 done and live-verified; MVP flow implemented; authority contacts moved to a Supabase table with state/city routing and resident social posting (backend done 2026-12-19); migration 0004 live; FE-5 verified; optional Google sign-in backend done (needs migration 0005 + owner Google/Supabase setup); FE-7 next, then owner Delhi live test (section 0.1) (see §0.1). Inspect code before claiming any implementation.
 **Target:** Buildathon submission by 2026-11-13 23:59 IST.
 **Owners (since 2026-12-19):** Claude Code = project lead + backend/Supabase/AI/integration + verification of frontend work; Antigravity = frontend/UI (prompts written by Claude Code, relayed by Rahul). Codex removed from the plan; older log entries naming Codex are history. Do not have both agents edit the same files concurrently.
 
@@ -34,21 +34,27 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Never put the report access token in a URL, log or rendered text.
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
-**Task ID: FE-6 — fixes from the owner's Delhi live test**
-**Status:** WAITING — do not start. Rahul runs the Delhi live checklist below; Claude Code then rewrites this section with concrete fixes.
+**Task ID: FE-7 — optional Google sign-in and "My reports"**
+**Status:** READY (backend done and tested 2026-12-19; decision D-011 in `DECISIONS.md`)
+**Read first:** `API_CONTRACT.md` sections "Optional sign-in (D-011)" and `GET /api/v1/me/reports`; `frontend/.env.example`.
+**Approved new dependency:** `@supabase/supabase-js` (latest v2). No other new dependencies.
 
-Owner Delhi live checklist (mock AI, real Supabase, migration 0004 applied; check at ~360px and desktop):
-1. Report: photo + description + locality (e.g. "Bhalswa Dairy"), State = Delhi, city empty. Save reference + token.
-2. Look up: details card shows "Delhi"; photo and timeline appear.
-3. Analyse → review: keep category "garbage accumulation", confirm, prepare draft.
-4. Preview: "Municipal Corporation of Delhi (MCD) (email)" is preselected with support-mcd@mcd.nic.in; CM Jan Sunwai is listed too.
-5. Approve → "Open Gmail compose": Gmail opens with To, subject and body filled. Do NOT press Send unless you mean to file a real complaint. Status shows "Compose opened — not sent yet".
-6. Status list shows the MCD row; "I sent it" only if you really sent it.
-7. Repeat steps 3–4 with category "sewage or stagnant water": CM Jan Sunwai should be recommended; "Open official portal" opens the portal.
-8. Social: X + public consent → text tags @MCD_Delhi (garbage only); "Open X to post" opens one tab with the text filled; do not press Post unless you mean it. Facebook/Instagram → copy text + "Open … page" links.
-9. Note anything broken, confusing or badly laid out, with the step number.
+Sign-in is optional. The anonymous flow (reference + access token) must keep working exactly as today, and every existing test must still pass.
 
-**Queued after FE-6:** deployment prep (M6).
+1. **Auth client:** `frontend/src/services/auth.ts`
+   - Create the Supabase client from `import.meta.env.VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` with `auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }`. If either variable is empty, export `authEnabled = false` and hide all sign-in UI.
+   - Expose: `signInWithGoogle()` → `signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })`; `signOut()`; `getAccessToken()` (current session's `access_token` or null); and a small React hook/context `useAuth()` giving `{ user email, signedIn, loading }` via `onAuthStateChange`.
+   - Never use the Supabase client for database or storage calls; it is for sign-in only. Never log tokens.
+2. **Header:** "Sign in with Google" button when signed out; the user's email + "Sign out" when signed in. Short note under the button: "Optional. Signing in saves your reports to your account so you don't need the access token."
+3. **API client (`services/api.ts`):** for every backend request, if `getAccessToken()` returns a token, add `Authorization: Bearer <token>`. Keep sending `X-Report-Access-Token` whenever the page has one. Map `401 AUTH_INVALID` → "Your sign-in has expired. Please sign in again." and `503 AUTH_UNAVAILABLE` → friendly retry message. Add `getMyReports()` for `GET /api/v1/me/reports`. The bearer token goes only to our own API base URL.
+4. **Report flow while signed in:** submitting a report links it to the account automatically (bearer header). On the success screen keep showing the reference and access token (they still work), plus "Saved to your account. You can reopen it from My reports."
+5. **My reports (dashboard):** when signed in, show a "My reports" list above the lookup form (reference, locality, state, status, date). Clicking one loads `GET /api/v1/reports/{report_id}` with the bearer only and opens the normal dashboard flow. The analysis, complaint draft, handoff, status list and social sections must work with **no access token** when signed in: replace the "access token is required" guards with "access token OR signed in". Empty list → "No reports yet."
+6. **Sign-out:** clears the in-memory report session for reports opened via My reports and returns to the lookup form.
+7. **Tests (mock `services/auth.ts`):** sign-in button hidden when env vars are empty; signed-out flow unchanged (no Authorization header sent); signed-in requests carry `Authorization: Bearer …` and still carry `X-Report-Access-Token` when present; My reports renders and opens a report without a token; analysis/draft/handoff/social work signed-in without a token; `AUTH_INVALID` message; sign-out clears state; no token in any URL.
+
+Run `npm run typecheck`, `npm test`, `npm run build`; report exact results.
+
+**Owner Delhi live checklist (do after FE-7):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → sign in with Google → My reports shows the report → 360px layout check.
 
 ## 1. Locked product decisions
 
@@ -127,6 +133,9 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 - [x] M4.6 Claude Code: authority_contacts table (migration 0004), state/city routing, MCD by email, resident posts social from own account (D-004 revised, D-008, D-009, D-010). 2026-12-19.
 - [x] M4.7 Antigravity: FE-5 (state/city form, contact-based channels, resident social posting). Verified 2026-12-19.
 - [ ] M4.8 Owner: run migration 0004 (DONE 2026-12-19, /jurisdictions returns Delhi); confirm support-mcd@mcd.nic.in accepts complaints; add verified rows for other states/cities.
+- [x] M4.9 Claude Code: optional Google sign-in via Supabase Auth (D-011): bearer verification, owner access to own reports, /me/reports, migration 0005. 2026-12-19.
+- [ ] M4.10 Owner: run migration 0005; set up Google OAuth client + Supabase Google provider + redirect URLs; fill frontend/.env.local.
+- [ ] M4.11 Antigravity: FE-7 sign-in UI and My reports.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
 
@@ -980,7 +989,25 @@ Commands run: npm run typecheck; npm test; npm run build
 Results: typecheck 0 errors; Vitest 7 files, 82/82 passed; build passed (JS 315.67 kB).
 Next exact task: owner Delhi live checklist (section 0.1, FE-6 WAITING).
 
+Date/time: 2026-12-19T19:30:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: M4.9 — optional Google sign-in (D-011)
+Owner decisions (2026-12-19): Google sign-in via Supabase Auth; X keeps the free prefilled link. Social account OAuth rejected: Facebook API cannot post to personal profiles (publish_actions removed 2018), Instagram publishing needs a professional account and media (no text-only), X posting is pay-per-use (~$0.015/post per third-party sources, unverified on X's own page).
+Files changed:
+  - supabase/migrations/0005_user_accounts.sql (new: reports.user_id + index)
+  - backend/app/core/auth.py (new), backend/app/api/routes/me.py (new)
+  - backend/app/services/report_access.py (owner bypass of token/TTL only for the linked user), report_persistence.py (user_id), backend/app/repositories/reports.py (user_id column, list_by_user)
+  - backend/app/api/routes/reports.py (optional bearer on create + all 8 report routes), backend/app/main.py (router, CORS Authorization header)
+  - tests: test_auth.py (new), test_report_access.py, test_report_validation.py
+  - frontend/.env.example (new), API_CONTRACT.md, DECISIONS.md (D-011), DATA_MODEL.md, TASK.md, TEST_REPORT.md
+Commands run: `AI_PROVIDER=mock python -m pytest -q` -> 201 passed
+Security notes: bearer verified per request via Supabase Auth `get_user` (no local JWT secret); token never logged/stored/returned; other users and anonymous reports stay denied with the generic 404; browser gets only the publishable key.
+Unverified: live Google sign-in (needs owner setup and migration 0005).
+Next exact task: owner runs migration 0005 and Google/Supabase setup; Antigravity FE-7 per section 0.1.
+
 ## 7. Changelog
+
+- 2026-12-19: M4.9 optional Google sign-in backend (D-011); section 0.1 -> FE-7 READY.
 
 - 2026-12-19: FE-5 verified; migration 0004 live; section 0.1 -> FE-6 (waiting on Delhi live test).
 

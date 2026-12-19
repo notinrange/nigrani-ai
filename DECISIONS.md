@@ -32,6 +32,9 @@ Reports carry optional `state_code`/`city`. Backend rules pick the recipient fro
 ### D-010 — MCD complaints by email, not portal (2026-12-19)
 Complaints cannot be submitted on mcdonline.nic.in, so MCD is an email channel (`support-mcd@mcd.nic.in`, listed on the MCD portal). Owner to confirm the inbox accepts civic complaints; deactivate the row if not. CM Jan Sunwai stays as a Delhi guided-portal fallback.
 
+### D-011 — Optional Google sign-in via Supabase Auth (2026-12-19)
+Residents can sign in with Google (Supabase Auth, PKCE) so reports are linked to their account and can be reopened without the report token. Anonymous reporting stays available. The browser uses the Supabase **publishable** key only for sign-in (it is designed to be public; all tables keep RLS on with no policies, so it cannot read data). All data access still goes through FastAPI with the backend secret key. Frontend dependency `@supabase/supabase-js` approved for this. Social account connection was considered and rejected: Facebook/Instagram APIs cannot post to personal accounts, and X posting is paid per post; X keeps the free prefilled link (owner decision 2026-12-19).
+
 ## Open decisions / blockers
 
 - Confirm official complaint recipient/config from current CPCB guidance before production enablement.

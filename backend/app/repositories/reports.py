@@ -20,7 +20,7 @@ from app.core.errors import (
 REPORT_DETAIL_COLUMNS = (
     "id, reference, access_token_hash, status, user_description, "
     "locality, landmark, latitude, longitude, state_code, city, image_storage_key, "
-    "image_mime_type, image_size_bytes, consent_ai_processing_at, created_at"
+    "image_mime_type, image_size_bytes, consent_ai_processing_at, created_at, user_id"
 )
 
 # Never selects recipient, subject or body: responses only need safe status fields.
@@ -405,6 +405,23 @@ class SupabaseReportRepository:
         if not isinstance(data, list):
             raise ReportRetrievalError()
         return [row for row in data if isinstance(row, dict)]
+
+    # --- Signed-in residents (D-011) -----------------------------------------------------
+
+    def list_by_user(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        try:
+            response = (
+                self._client.table("reports")
+                .select("id, reference, status, locality, state_code, city, created_at")
+                .eq("user_id", user_id)
+                .order("created_at", desc=True)
+                .limit(limit)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+        data = response.data
+        return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
 
     # --- Authority contacts ------------------------------------------------------------
 

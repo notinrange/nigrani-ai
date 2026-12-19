@@ -310,6 +310,7 @@ def test_missing_header_is_rejected_and_throttled() -> None:
             settings=settings,
             supabase_provider=SimpleNamespace(),
             throttle=throttle,
+            user=None,
         )
     with pytest.raises(ReportAccessTokenRequiredError):
         retrieve_report(
@@ -319,6 +320,7 @@ def test_missing_header_is_rejected_and_throttled() -> None:
             settings=settings,
             supabase_provider=SimpleNamespace(),
             throttle=throttle,
+            user=None,
         )
     with pytest.raises(ReportAccessDeniedError):
         retrieve_report(
@@ -328,6 +330,7 @@ def test_missing_header_is_rejected_and_throttled() -> None:
             settings=settings,
             supabase_provider=SimpleNamespace(),
             throttle=throttle,
+            user=None,
         )
 
 
@@ -356,6 +359,7 @@ def test_retrieval_route_wires_header_authorization_and_private_storage() -> Non
         settings=Settings(_env_file=None),
         supabase_provider=FakeProvider(),
         throttle=ReportAccessThrottle(),
+        user=None,
     )
 
     assert response.reference == "NG-2026-ABC234"
@@ -370,6 +374,7 @@ def test_token_is_header_only_in_openapi() -> None:
     assert {parameter["name"] for parameter in parameters} == {
         "report_id",
         "X-Report-Access-Token",
+        "authorization",  # optional Supabase sign-in bearer token (D-011)
     }
     assert next(
         parameter for parameter in parameters if parameter["name"] == "X-Report-Access-Token"
