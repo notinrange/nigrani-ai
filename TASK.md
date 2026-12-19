@@ -34,8 +34,64 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Never put the report access token in a URL, log or rendered text.
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
-**Task ID: none — no Antigravity task right now.**
-**Status:** OWNER deploying (M6.1–M6.4) using `DEPLOYMENT.md` "Current path: Render Blueprint". Then run the checklist below on the live URL.
+**Task ID: FE-11 — "Civic field journal" visual redesign (no behaviour changes)**
+**Status:** READY (owner chose the theme 2026-12-19; fonts installed by Claude Code: `@fontsource-variable/fraunces`, `@fontsource-variable/inter`, both OFL, self-hosted). Owner is deploying in parallel (M6); pushing this redesign redeploys automatically.
+**Goal:** the app must stop looking like a default template. It should feel like a trustworthy civic record: warm paper, deep ink, one marigold accent, editorial serif headings. Rules below follow the MIT-licensed `jakubkrehel/skills` (better-colors, better-typography, better-ui, better-motion, better-accessibility).
+
+**Hard rules**
+- No change to behaviour, API calls, field names, consent logic, routing or test-relied accessible names/labels. If you must change visible copy that a test asserts, update the test in the same change.
+- No new dependencies beyond the two fonts. No icons/emoji swaps for meaning, no images of people, no stock illustrations, no fake stats, testimonials, logos or "trusted by" rows. Never imply government affiliation.
+- Avoid the generic-AI look: no purple/indigo, no gradient text, no glassmorphism, no sparkle "AI" icons, no glowing blobs, no everything-in-a-rounded-card layouts.
+
+**1. Tokens (one place)** — `src/index.css` `:root` CSS variables, mapped in `tailwind.config.js` to semantic names. Components use semantic classes only (never raw slate/emerald/hex).
+| Token | Value | Use |
+|---|---|---|
+| `--paper` | `#FBF8F1` | page background |
+| `--paper-sunken` | `#F3EEE2` | inset panels, table stripes, input background on hover |
+| `--surface` | `#FFFFFF` | cards/forms that need lift |
+| `--line` | `#E4DCCB` | borders, dividers |
+| `--line-strong` | `#CDBFA5` | input borders, focus-adjacent |
+| `--ink` | `#14213D` | primary text, headings, dark sections |
+| `--ink-2` | `#2B3A5C` | secondary headings, strong UI text |
+| `--ink-muted` | `#5B6785` | secondary text (≥4.5:1 on paper) |
+| `--accent` | `#E8A317` | marigold: the ONE filled primary action per view, active markers |
+| `--accent-strong` | `#C98A0B` | accent hover/pressed |
+| `--accent-soft` | `#FDF4DC` | accent tint backgrounds |
+| `--on-accent` | `#14213D` | text on marigold (never white) |
+| `--success` / `--success-soft` | `#2F7D4F` / `#E6F2EA` | confirmed states |
+| `--warning` / `--warning-soft` | `#9A6A06` / `#FBF0D4` | "not confirmed yet" states |
+| `--danger` / `--danger-soft` | `#B3412E` / `#F8E7E3` | errors |
+Tailwind names: `bg-paper`, `bg-paper-sunken`, `bg-surface`, `border-line`, `border-line-strong`, `text-ink`, `text-ink-2`, `text-ink-muted`, `bg-accent`, `bg-accent-strong`, `bg-accent-soft`, `text-on-accent`, `text-success`/`bg-success-soft`, etc. Remove `brand`/`civic` palettes once unused.
+
+**2. Typography** — import in `src/main.tsx`: `@fontsource-variable/fraunces` and `@fontsource-variable/inter`.
+- `font-display`: "Fraunces Variable", Georgia, serif — page titles, section headings, the wordmark. `font-sans`: "Inter Variable", system-ui, sans-serif — everything else.
+- Scale (rem): display 2.75 (mobile 2.125) lh 1.1 tracking -0.02em; h1 2 lh 1.15; h2 1.5 lh 1.25; h3 1.125 lh 1.3; body 1 lh 1.6; small 0.875 lh 1.5; caption 0.8125. Never below 0.75rem. Inputs 1rem (iOS zoom).
+- Headings `text-wrap: balance`; paragraphs `text-wrap: pretty`; measure ≤ 68ch; uppercase eyebrow labels 0.75rem, 0.06em tracking, `text-ink-muted`. `font-variant-numeric: tabular-nums` on references, dates, counters, character counts.
+- Weights: Inter 400/500/600 only; Fraunces 500–600 with `font-optical-sizing: auto`. Body never below 400.
+
+**3. Surfaces & components** (`components/common/*` first, then every screen)
+- Radius: controls 8px, cards 12px, outer = inner + padding rule for nested corners. Borders for structure (`1px var(--line)`); shadows only for true elevation (dropdowns/sheets): `0 1px 2px rgb(20 33 61 / .06), 0 8px 24px rgb(20 33 61 / .08)`.
+- Button: primary = marigold fill + ink text, 44px min height, 500 weight; secondary = surface + `line-strong` border + ink text; tertiary = text button with underline on hover. Exactly one primary per view; everything else secondary/tertiary. Disabled: 50% opacity, no scale, `cursor-not-allowed`.
+- Inputs: surface background, `line-strong` border, 8px radius, 44px height, focus ring `2px var(--ink)` + 2px offset; error = danger border + message below with icon + text (never colour alone).
+- Badges/status: soft background + strong text + a word ("Opened — not sent yet"); never colour alone.
+- Photo/evidence images: 1px inset outline `rgb(0 0 0 / .1)`, 8px radius.
+- Header: paper background, bottom `line` border, wordmark "Nigrani" in Fraunces 600 + small "AI" in Inter 500 caps, a simple inline SVG mark (open eye inside a circle, stroke `currentColor`, 1.75px). Nav as text links with an accent underline for the active screen.
+- Footer: ink background, paper text, the independent-tool disclaimer, OSM attribution where relevant, GitHub link optional.
+- Hover styles only inside `@media (hover: hover)`; `-webkit-tap-highlight-color: transparent` on custom pressables; `overscroll-behavior: contain` on dialogs/menus.
+
+**4. Landing page** (`components/landing/LandingPage.tsx`) — editorial, honest:
+- Hero on paper: eyebrow "Independent citizen reporting · Delhi pilot"; Fraunces headline e.g. "Saw garbage, smoke or sewage? Report it properly in two minutes."; one-sentence subhead about photo → AI description you review → complaint to the right authority that *you* send; primary "Report an incident" (marigold), secondary "Open my report". Right/below: a static, CSS-built "report card" preview (reference chip, category, locality, status "Email opened — not sent yet") using sample text clearly marked "Example".
+- "How it works" as a numbered 4-step row (Photo & place → AI describes what's visible → You review & pick the authority → You send / share). Large Fraunces numerals, thin `line` dividers, no cards.
+- "What Nigrani won't do" short list: never sends or posts for you, never claims a violation or culprit from a photo, never shows your contact details publicly.
+- Section rhythm: 96px desktop / 64px mobile vertical spacing; max content width 1120px; 8px spacing grid.
+
+**5. Apply everywhere** — report form (group fields with Fraunces section titles + step numbers, not boxes inside boxes), success card, dashboard, analysis section (keep the review banner prominent: `warning-soft` + text), complaint preview, handoff, social share (also update `shareCard.ts` canvas colours to paper/ink/marigold), My reports, PDF/key buttons. Replace every `slate-*`/`emerald-*`/hex with tokens.
+
+**6. Motion** (CSS only) — buttons: press `scale(.97)` 150ms ease-out; panels/sections appearing after an action: opacity + `translateY(8px)` 250ms ease-out; exits shorter (150ms). Name transition properties (never `transition: all`); animate only transform/opacity. `prefers-reduced-motion: reduce` → opacity-only fades.
+
+**7. Accessibility** — every text/background pair ≥ 4.5:1 (large text ≥ 3:1); visible focus on all controls; 44px touch targets; 360px layout with no horizontal scroll; keep all existing aria-live regions and labels.
+
+**Done when:** `npm run typecheck`, `npm test`, `npm run build` pass; no `slate-`/`emerald-`/`brand-` classes remain (`grep` shows none); report the exact results and list screens changed.
 
 **Owner Delhi live checklist (run now):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → Facebook/Instagram: "Share to …" copies text + opens MCD page (paste works) → on a phone: "Share…" opens the share sheet with the card image → GPS: "Fetch Current GPS Pin" fills State/City/Locality (check and edit) → success screen: Download report (PDF) and, signed out, Download access key (.txt) — key must not appear in the PDF → sign in with Google → My reports shows the report → 360px layout check.
 
@@ -124,6 +180,7 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 - [x] M4.14 Antigravity: FE-9 fill State/City/Locality from GPS. Verified 2026-12-19.
 - [x] M4.15 Claude Code: GET /reports/{id}/pdf resident PDF copy (fpdf2, D-013). 2026-12-19.
 - [x] M4.16 Antigravity: FE-10 PDF download + anonymous access-key .txt. Verified 2026-12-19.
+- [ ] M4.17 Antigravity: FE-11 "Civic field journal" visual redesign (owner-chosen theme; fonts installed by Claude Code).
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
 
@@ -1075,7 +1132,16 @@ Checks: uvicorn supports --proxy-headers/--forwarded-allow-ips; render.yaml pars
 Not verified: Render build/runtime (owner deploys); free-plan memory headroom with ADK imported at startup.
 Next exact task: owner M6.1–M6.4.
 
+Date/time: 2026-12-20T00:15:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: FE-11 preparation — visual redesign brief
+Owner decision (2026-12-19): "Civic field journal" theme (paper/ink/marigold, Fraunces + Inter), guided by MIT-licensed jakubkrehel/skills rules.
+Files changed: frontend/package.json + package-lock.json (@fontsource-variable/fraunces, @fontsource-variable/inter; OFL-1.1, self-hosted so no Google Fonts requests); TASK.md (FE-11 in section 0.1).
+Next exact task: Antigravity FE-11; owner continues M6 deployment.
+
 ## 7. Changelog
+
+- 2026-12-20: FE-11 redesign brief READY; fonts installed.
 
 - 2026-12-19: M6.0 deployment config ready (Render Blueprint, D-014).
 
