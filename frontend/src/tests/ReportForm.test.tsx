@@ -252,7 +252,8 @@ describe('ReportForm Component', () => {
     expect(screen.getByText('NG-2026-DEL101')).toBeInTheDocument();
     expect(screen.getByText('tok_sec_999888777666')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Copy Credentials/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Download Receipt/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download report \(PDF\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download access key \(\.txt\)/i })).toBeInTheDocument();
     expect(mockOnSuccess).toHaveBeenCalledTimes(1);
 
     // Verify token was stored in sessionStorage, NOT in URL or localStorage
@@ -523,7 +524,7 @@ describe('ReportForm Component', () => {
 
     expect(await screen.findByText('NG-2026-RCPT01')).toBeInTheDocument();
 
-    const downloadBtn = screen.getByRole('button', { name: /Download Receipt/i });
+    const downloadBtn = screen.getByRole('button', { name: /Download access key \(\.txt\)/i });
     fireEvent.click(downloadBtn);
 
     expect(linkClickSpy).toHaveBeenCalledTimes(1);

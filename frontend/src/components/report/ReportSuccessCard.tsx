@@ -5,8 +5,10 @@ import {
   Check,
   Copy,
   Download,
+  FileDown,
 } from 'lucide-react';
 import { CreateReportResponse } from '../../types/report';
+import { ApiError, downloadReportPdf, triggerBlobDownload } from '../../services/api';
 import { useAuth } from '../../services/auth';
 import { Button } from '../common/Button';
 import { Card } from '../common/Card';
@@ -24,12 +26,18 @@ export const ReportSuccessCard: React.FC<ReportSuccessCardProps> = ({
   onSubmitAnother,
 }) => {
   const [copiedCredentials, setCopiedCredentials] = useState(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfStatus, setPdfStatus] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { signedIn } = useAuth();
 
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
+
+  const canDownloadPdf = Boolean(report.report_id && (report.access_token || signedIn));
+  const showAccessKeyDownload = !signedIn && Boolean(report.access_token);
 
   const handleCopyCredentials = async () => {
     const text = [
@@ -60,39 +68,49 @@ export const ReportSuccessCard: React.FC<ReportSuccessCardProps> = ({
     }
   };
 
-  const handleDownloadReceipt = () => {
-    const receiptContent = [
-      '====================================================================',
-      'NIGRANI AI — CITIZEN INCIDENT REPORT CREDENTIAL RECEIPT',
-      '====================================================================',
+  const handleDownloadAccessKey = () => {
+    if (!report.access_token) return;
+
+    const submittedLocal = new Date(report.created_at).toLocaleString();
+    const keyFileContent = [
+      'Nigrani AI - report access key',
+      'Keep this file private. Anyone with the reference and key can open your report.',
       '',
-      `Report Reference: ${report.reference}`,
-      `Access Token:     ${report.access_token || '(Replayed submission - retain original token)'}`,
-      `Status:           ${report.status}`,
-      `Submitted At:     ${report.created_at}`,
+      `Reference: ${report.reference}`,
+      `Access key: ${report.access_token}`,
+      `Submitted: ${submittedLocal}`,
+      'The key stops working 30 days after the report was submitted.',
       '',
-      '--------------------------------------------------------------------',
-      'IMPORTANT CITIZEN PRIVACY & SECURITY ADVICE:',
-      '--------------------------------------------------------------------',
-      '1. Your Access Token is required to authorize viewing your report,',
-      '   private evidence photo, and grievance timeline.',
-      '2. The Nigrani AI database stores only a one-way cryptographic hash',
-      '   of your token; the raw token cannot be recovered if lost.',
-      '3. Nigrani AI does not store raw tokens in public browser storage.',
-      '4. Do not share your Access Token with untrusted parties.',
-      '5. Keep this receipt file safe for your personal records.',
-      '====================================================================',
+      'To open your report: go to Nigrani AI > My Report and enter the reference and key.',
+      'This key is not included in your PDF report.',
     ].join('\n');
 
-    const blob = new Blob([receiptContent], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `nigrani-credentials-${report.reference}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const blob = new Blob([keyFileContent], { type: 'text/plain;charset=utf-8' });
+    triggerBlobDownload(blob, `nigrani-access-key-${report.reference}.txt`);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!canDownloadPdf || isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    setPdfError(null);
+    setPdfStatus('Preparing your PDF report…');
+    try {
+      await downloadReportPdf(
+        report.report_id,
+        report.reference,
+        signedIn ? undefined : report.access_token
+      );
+      setPdfStatus('PDF download started.');
+    } catch (err: unknown) {
+      setPdfStatus(null);
+      setPdfError(
+        err instanceof ApiError
+          ? err.message
+          : "The PDF couldn't be created right now. Please try again."
+      );
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   };
 
   return (
@@ -174,8 +192,8 @@ export const ReportSuccessCard: React.FC<ReportSuccessCardProps> = ({
             </div>
           )}
 
-          {/* Copy Credentials and Download Receipt Actions */}
-          <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-200">
+          {/* Copy Credentials, PDF Report, and Anonymous Access Key (.txt) Actions */}
+          <div className="flex flex-col gap-2 pt-2 border-t border-slate-200">
             <Button
               type="button"
               variant="secondary"
@@ -190,17 +208,50 @@ export const ReportSuccessCard: React.FC<ReportSuccessCardProps> = ({
             >
               {copiedCredentials ? 'Credentials Copied!' : 'Copy Credentials'}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleDownloadReceipt}
-              leftIcon={<Download className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />}
-              className="w-full text-xs"
-            >
-              Download Receipt (.txt)
-            </Button>
+
+            {canDownloadPdf && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadPdf}
+                isLoading={isDownloadingPdf}
+                leftIcon={<FileDown className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />}
+                className="w-full text-xs"
+              >
+                {isDownloadingPdf ? 'Preparing PDF…' : 'Download report (PDF)'}
+              </Button>
+            )}
+
+            {showAccessKeyDownload && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadAccessKey}
+                leftIcon={<Download className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />}
+                className="w-full text-xs"
+              >
+                Download access key (.txt)
+              </Button>
+            )}
           </div>
+
+          {pdfStatus && (
+            <p role="status" aria-live="polite" className="text-xs text-slate-600">
+              {pdfStatus}
+            </p>
+          )}
+          {pdfError && (
+            <p
+              role="alert"
+              aria-live="assertive"
+              className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1.5"
+            >
+              {pdfError}
+            </p>
+          )}
+
           <span className="sr-only" role="status" aria-live="polite">
             {copiedCredentials ? 'Report credentials copied to clipboard.' : ''}
           </span>

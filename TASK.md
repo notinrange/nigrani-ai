@@ -34,37 +34,10 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Never put the report access token in a URL, log or rendered text.
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
-**Task ID: FE-10 — download report PDF + anonymous access-key .txt**
-**Status:** READY (backend `GET /api/v1/reports/{report_id}/pdf` done and tested 2026-12-19; decision D-013)
-**Read first:** `API_CONTRACT.md` section `GET /api/v1/reports/{report_id}/pdf`; `components/report/ReportSuccessCard.tsx`; `components/dashboard/DashboardShell.tsx`; the shared header builder in `services/api.ts`.
+**Task ID: none — no Antigravity task right now.**
+**Status:** WAITING on the owner's live check below. Next planned work: M6 deployment prep (Claude Code), then any fixes as FE-11.
 
-1. **API client:** `downloadReportPdf(reportId, reference, accessToken?)` in `services/api.ts`.
-   - `fetch` with the existing headers helper: `X-Report-Access-Token` when a token is available, plus `Authorization: Bearer` when signed in. Same guard as other report calls (token OR signed in).
-   - Read the response as a Blob, create an object URL, click a temporary `<a download="nigrani-report-<reference>.pdf">`, then revoke the URL. Never put the token or bearer in any URL.
-   - Errors: 401/404 → "We couldn't open this report. Check your reference and key, or sign in." `503 REPORT_PDF_FAILED` → "The PDF couldn't be created right now. Please try again." Network → same as 503.
-2. **Success screen (after submission):**
-   - Button **"Download report (PDF)"** (busy state + aria-live status while downloading).
-   - Only when the resident is **not signed in**: button **"Download access key (.txt)"**, built in the browser (Blob, `text/plain`), filename `nigrani-access-key-<reference>.txt`, content exactly:
-     ```
-     Nigrani AI - report access key
-     Keep this file private. Anyone with the reference and key can open your report.
-
-     Reference: <reference>
-     Access key: <access_token>
-     Submitted: <created_at, local date/time>
-     The key stops working 30 days after the report was submitted.
-
-     To open your report: go to Nigrani AI > My Report and enter the reference and key.
-     This key is not included in your PDF report.
-     ```
-     Hide this button when `access_token` is null (replayed responses). Signed-in residents don't see it (the report is in My reports).
-3. **Dashboard report view:** add **"Download PDF"** near the report details, working for both token sessions and reports opened from My reports (bearer only). No `.txt` button there (the key isn't shown again).
-4. **Keep:** no PDF content built in the frontend; no new dependencies; token never logged, never in URLs, never in the PDF.
-5. **Tests:** PDF fetch sends token header (anonymous) or bearer only (signed in, no token header); `<a download>` gets the right filename and object URL is revoked; error messages for 404 and 503; `.txt` button visible only when signed out and token present, and the downloaded Blob text contains reference + key and the warning line; `.txt` hidden for replayed (null token) and signed-in; no token in any URL; dashboard Download PDF works for a My-reports report.
-
-Run `npm run typecheck`, `npm test`, `npm run build`; report exact results.
-
-**Owner Delhi live checklist (run now):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → Facebook/Instagram: "Share to …" copies text + opens MCD page (paste works) → on a phone: "Share…" opens the share sheet with the card image → GPS: "Fetch Current GPS Pin" fills State/City/Locality (check and edit) → sign in with Google → My reports shows the report → 360px layout check.
+**Owner Delhi live checklist (run now):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → Facebook/Instagram: "Share to …" copies text + opens MCD page (paste works) → on a phone: "Share…" opens the share sheet with the card image → GPS: "Fetch Current GPS Pin" fills State/City/Locality (check and edit) → success screen: Download report (PDF) and, signed out, Download access key (.txt) — key must not appear in the PDF → sign in with Google → My reports shows the report → 360px layout check.
 
 ## 1. Locked product decisions
 
@@ -150,7 +123,7 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 - [x] M4.13 Claude Code: GET /geo/reverse (OpenStreetMap Nominatim, D-012) for GPS → state/city/locality. 2026-12-19.
 - [x] M4.14 Antigravity: FE-9 fill State/City/Locality from GPS. Verified 2026-12-19.
 - [x] M4.15 Claude Code: GET /reports/{id}/pdf resident PDF copy (fpdf2, D-013). 2026-12-19.
-- [ ] M4.16 Antigravity: FE-10 PDF download + anonymous access-key .txt.
+- [x] M4.16 Antigravity: FE-10 PDF download + anonymous access-key .txt. Verified 2026-12-19.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
 
@@ -1080,7 +1053,22 @@ Commands run: pip install "fpdf2>=2.8,<3" (2.9.0); `AI_PROVIDER=mock python -m p
 Not verified: live download against real Supabase storage.
 Next exact task: Antigravity FE-10 (section 0.1).
 
+Date/time: 2026-12-19T23:15:00+05:30
+Agent/tool: Antigravity (implemented) + Claude Code (verified/fixed)
+Task ID: FE-10 — PDF download + anonymous access-key .txt
+Files changed (Antigravity): frontend/src/services/api.ts, components/report/ReportSuccessCard.tsx, components/dashboard/ReportDetailsCard.tsx, DashboardShell.tsx, tests/ReportForm.test.tsx, tests/ReportPdfAndKey.test.tsx (new)
+Claude Code fixes:
+  - Typecheck/build failed: CreateReportResponse.access_token was typed `string` but the backend returns null on replay → `string | null`; session stores '' for replays.
+  - Object URLs were revoked in the same tick as click(), which can cancel downloads in Firefox/Safari → shared `triggerBlobDownload` helper revokes after 1 s; tests wait for revoke.
+Review: token header or bearer only, never in URLs; .txt only when signed out with a token; key text says it expires 30 days after submission (matches backend); PDF content comes from the backend.
+Commands run: npm run typecheck; npm test; npm run build
+Results: typecheck 0 errors; Vitest 10 files, 108/108 passed; build passed.
+Not verified: live PDF download in the browser (owner).
+Next exact task: owner live check; then M6 deployment prep.
+
 ## 7. Changelog
+
+- 2026-12-19: FE-10 verified (PDF + access-key .txt); section 0.1 waiting on owner.
 
 - 2026-12-19: M4.15 PDF backend (D-013); section 0.1 -> FE-10 READY.
 

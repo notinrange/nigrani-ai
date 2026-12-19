@@ -8,6 +8,7 @@ import {
   saveActiveReportSession,
   fetchReportByReference,
   fetchReportById,
+  downloadReportPdf,
   ApiError,
 } from '../../services/api';
 import { useAuth } from '../../services/auth';
@@ -72,6 +73,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const [isEditingReview, setIsEditingReview] = useState(false);
   const [submissionsRefreshKey, setSubmissionsRefreshKey] = useState(0);
   const [lookupError, setLookupError] = useState<LookupError | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfStatusMessage, setPdfStatusMessage] = useState<string | null>(null);
+  const [pdfErrorMessage, setPdfErrorMessage] = useState<string | null>(null);
 
   // Keep lookup fields synced with active session if user has an active report
   React.useEffect(() => {
@@ -101,6 +105,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       setShowRemoveConfirm(false);
       setMyReportOpenError(null);
       setOpeningReportId(null);
+      setIsDownloadingPdf(false);
+      setPdfStatusMessage(null);
+      setPdfErrorMessage(null);
     }
     wasSignedInRef.current = signedIn;
   }, [signedIn, openedViaAccount]);
@@ -110,6 +117,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setMyReportOpenError(null);
     setLookupError(null);
     setLookupSuccess(null);
+    setIsDownloadingPdf(false);
+    setPdfStatusMessage(null);
+    setPdfErrorMessage(null);
     setRemovalNotice(null);
     setShowRemoveConfirm(false);
     setImageLoadError(false);
@@ -172,6 +182,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
     setLookupError(null);
     setLookupSuccess(null);
+    setIsDownloadingPdf(false);
+    setPdfStatusMessage(null);
+    setPdfErrorMessage(null);
     setImageLoadError(false);
     setShowRemoveConfirm(false);
     setRemovalNotice(null);
@@ -240,6 +253,8 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       setReportDetail(detail);
       setOpenedViaAccount(false);
       setRemovedReportId(null);
+      setPdfStatusMessage(null);
+      setPdfErrorMessage(null);
       setLookupSuccess(`Live report record ${detail.reference} retrieved successfully.`);
 
       // Persist the retrieved report into the active browser session
@@ -345,6 +360,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setLookupToken('');
     setLookupError(null);
     setLookupSuccess(null);
+    setIsDownloadingPdf(false);
+    setPdfStatusMessage(null);
+    setPdfErrorMessage(null);
     setRemovalNotice(
       'Report was removed from this device. Your report data remains safely stored on the server and can be accessed at any time using your reference code and access token.'
     );
@@ -388,6 +406,35 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const activeAccessToken = openedViaAccount
     ? ''
     : lookupToken || currentSession?.access_token || activeSession?.access_token;
+  const canDownloadPdf = Boolean(
+    activeReportId && displayReference && (activeAccessToken || signedIn)
+  );
+
+  const handleDownloadPdf = async () => {
+    if (!activeReportId || !displayReference || !canDownloadPdf || isDownloadingPdf) {
+      return;
+    }
+    setIsDownloadingPdf(true);
+    setPdfErrorMessage(null);
+    setPdfStatusMessage('Preparing your PDF report…');
+    try {
+      await downloadReportPdf(
+        activeReportId,
+        displayReference,
+        openedViaAccount ? undefined : activeAccessToken
+      );
+      setPdfStatusMessage('PDF download started.');
+    } catch (err: unknown) {
+      setPdfStatusMessage(null);
+      setPdfErrorMessage(
+        err instanceof ApiError
+          ? err.message
+          : "The PDF couldn't be created right now. Please try again."
+      );
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-8 animate-fade-in">
@@ -455,6 +502,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             onConfirmRemove={handleConfirmRemove}
             onImageError={() => setImageLoadError(true)}
             onRefreshImage={handleRefreshImage}
+            canDownloadPdf={canDownloadPdf}
+            isDownloadingPdf={isDownloadingPdf}
+            pdfStatusMessage={pdfStatusMessage}
+            pdfErrorMessage={pdfErrorMessage}
+            onDownloadPdf={handleDownloadPdf}
           />
 
           {/* AI ANALYSIS SECTION */}

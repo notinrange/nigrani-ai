@@ -5,6 +5,7 @@ import {
   Lock,
   LogOut,
   AlertTriangle,
+  FileDown,
 } from 'lucide-react';
 import { ReportEvidence, ReportStatus } from '../../types/report';
 import { Card } from '../common/Card';
@@ -35,6 +36,11 @@ export interface ReportDetailsCardProps {
   onConfirmRemove: () => void;
   onImageError: () => void;
   onRefreshImage: () => void;
+  canDownloadPdf?: boolean;
+  isDownloadingPdf?: boolean;
+  pdfStatusMessage?: string | null;
+  pdfErrorMessage?: string | null;
+  onDownloadPdf?: () => void;
 }
 
 export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
@@ -60,6 +66,11 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
   onConfirmRemove,
   onImageError,
   onRefreshImage,
+  canDownloadPdf = false,
+  isDownloadingPdf = false,
+  pdfStatusMessage = null,
+  pdfErrorMessage = null,
+  onDownloadPdf,
 }) => {
   const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -88,6 +99,19 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
           {isLiveBackendData && (
             <Badge variant="info" size="sm">Live Backend Data</Badge>
           )}
+          {canDownloadPdf && onDownloadPdf && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onDownloadPdf}
+              isLoading={isDownloadingPdf}
+              leftIcon={<FileDown className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />}
+              className="text-xs text-slate-700 border-slate-300"
+            >
+              {isDownloadingPdf ? 'Preparing PDF…' : 'Download PDF'}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -100,6 +124,21 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
           </Button>
         </div>
       </div>
+
+      {pdfStatusMessage && (
+        <p role="status" aria-live="polite" className="text-xs text-slate-600 -mt-2">
+          {pdfStatusMessage}
+        </p>
+      )}
+      {pdfErrorMessage && (
+        <p
+          role="alert"
+          aria-live="assertive"
+          className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-3 py-2 -mt-2"
+        >
+          {pdfErrorMessage}
+        </p>
+      )}
 
       {/* Inline Confirmation for Device Removal */}
       {showRemoveConfirm && (

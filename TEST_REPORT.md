@@ -845,3 +845,10 @@ AI_PROVIDER=mock python -m pytest -q   -> 223 passed
 Covered: PDF contains reference/area/description/AI findings/truthful handoff status; never the token, report UUID, contact details or storage key; builds without photo/analysis; wrong token denied before storage read; photo re-encoded without EXIF and size-capped; non-Latin text replaced safely; HTTP 200 headers (application/pdf, attachment filename, no-store), 401 missing token, 404 wrong token.
 Visual check: sample PDF rendered and reviewed (2 pages).
 Not run: live download from real Supabase storage.
+
+## FE-10 verification (2026-12-19, Claude Code)
+```text
+npm run typecheck -> 0 errors (after access_token type fix)
+npm test          -> 10 files, 108 passed
+npm run build     -> passed
+```

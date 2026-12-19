@@ -103,6 +103,25 @@ function throwIfAuthError(errorCode?: string): void {
   }
 }
 
+/**
+ * Save a Blob as a file. The object URL is revoked after a short delay: revoking
+ * it in the same tick as click() can cancel the download in Firefox and Safari.
+ */
+export const BLOB_REVOKE_DELAY_MS = 1000;
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), BLOB_REVOKE_DELAY_MS);
+  }
+}
+
 const SESSION_STORAGE_KEY = 'nigrani_active_report';
 
 /**
@@ -414,7 +433,8 @@ export async function submitReport(
   const session: StoredReportSession = {
     report_id: result.report_id,
     reference: result.reference,
-    access_token: result.access_token,
+    // Replayed submissions return no token; empty means "use sign-in or the original key".
+    access_token: result.access_token ?? '',
     status: result.status,
     created_at: result.created_at,
     locality: locality,
@@ -1469,4 +1489,88 @@ export async function createSocialDraft(
 
   const result: SocialDraftResponse = await response.json();
   return result;
+}
+
+/**
+ * Download the resident's PDF copy of a report.
+ * GET /api/v1/reports/{report_id}/pdf
+ * Auth: X-Report-Access-Token when supplied, plus Authorization: Bearer when signed in.
+ * Never places any token or bearer value in a URL or log.
+ */
+export async function downloadReportPdf(
+  reportId: string,
+  reference: string,
+  accessToken?: string | null
+): Promise<void> {
+  const cleanId = (reportId || '').trim();
+  const cleanRef = (reference || '').trim().replace(/[^A-Za-z0-9_-]/g, '') || 'report';
+  const cleanToken = (accessToken || '').trim();
+
+  const openFailedMessage =
+    "We couldn't open this report. Check your reference and key, or sign in.";
+  const pdfFailedMessage =
+    "The PDF couldn't be created right now. Please try again.";
+
+  if (!cleanId) {
+    throw new ApiError(openFailedMessage, 400, 'INVALID_REPORT_ID');
+  }
+
+  if (!cleanToken && !getAccessToken()) {
+    throw new ApiError(openFailedMessage, 401, 'REPORT_ACCESS_TOKEN_REQUIRED');
+  }
+
+  const endpoint = buildApiUrl(`/reports/${encodeURIComponent(cleanId)}/pdf`);
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'GET',
+      headers: buildAuthHeaders(cleanToken, {
+        Accept: 'application/pdf',
+      }),
+    });
+  } catch {
+    throw new ApiError(pdfFailedMessage, 0, 'NETWORK_ERROR');
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+    } catch {
+      // Response body may be empty or non-JSON.
+    }
+
+    throwIfAuthError(errorCode);
+
+    if (
+      response.status === 401 ||
+      response.status === 404 ||
+      errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED' ||
+      errorCode === 'REPORT_ACCESS_DENIED'
+    ) {
+      throw new ApiError(
+        openFailedMessage,
+        response.status,
+        errorCode ||
+          (response.status === 401
+            ? 'REPORT_ACCESS_TOKEN_REQUIRED'
+            : 'REPORT_ACCESS_DENIED')
+      );
+    }
+
+    if (response.status === 503 || errorCode === 'REPORT_PDF_FAILED') {
+      throw new ApiError(
+        pdfFailedMessage,
+        503,
+        errorCode || 'REPORT_PDF_FAILED'
+      );
+    }
+
+    throw new ApiError(pdfFailedMessage, response.status, errorCode);
+  }
+
+  const blob = await response.blob();
+  triggerBlobDownload(blob, `nigrani-report-${cleanRef}.pdf`);
 }

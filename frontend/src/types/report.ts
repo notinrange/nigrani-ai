@@ -40,7 +40,8 @@ export interface CreateReportFormData {
 export interface CreateReportResponse {
   report_id: string;
   reference: string;
-  access_token: string;
+  /** null when the backend replays an idempotent submission (token is never repeated). */
+  access_token: string | null;
   status: ReportStatus;
   created_at: string;
 }
