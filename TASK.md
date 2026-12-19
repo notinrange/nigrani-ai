@@ -34,19 +34,10 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Never put the report access token in a URL, log or rendered text.
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
-**Task ID: FE-8 — one-tap social sharing: auto-copy, phone share sheet, safe share card**
-**Status:** READY (FE-7 verified 2026-12-19; frontend only; no backend, no new permissions, no new dependencies)
-**Why:** Facebook and Instagram do not allow a website to prefill post text (Facebook ignores prefilled text by policy; Instagram web has no create-post link and every post needs an image). We get as close as possible to one tap.
+**Task ID: none — no Antigravity task right now.**
+**Status:** WAITING on the owner's live check below. Claude Code will write the next task (FE-9 fixes, then M6 deployment prep) from the results.
 
-1. **Auto-copy on open (all platforms, desktop + phone):** in `SocialShareSection`, the Facebook/Instagram buttons ("Share to Facebook", "Share to Instagram") copy the exact draft `text` to the clipboard **and** open the authority `profile_url` in the same click (one tab, `opener = null`, popup-blocked fallback link). Then show: "Text copied — paste it into your post (Ctrl+V or long-press → Paste)". If the clipboard write fails, still open the page and show the text selected for manual copy; never claim it was copied.
-2. **Phone share sheet:** if `navigator.canShare` supports files, show "Share…" (primary on phones). One tap: copy `text` to the clipboard, then `navigator.share({ files: [shareCard], text, title })`. The resident picks Instagram/Facebook/WhatsApp in the native sheet. Handle `AbortError` (user cancelled) silently; on other errors fall back to step 1. Hide the button where unsupported (most desktops).
-3. **Safe share card image (generated in the browser):** `frontend/src/components/social/shareCard.ts` draws a 1080×1080 PNG on a `<canvas>` (no new library) containing only: category phrase from the draft (e.g. "Garbage accumulation reported"), `public_locality`, the tagged handles from `authority_tags`, and "via Nigrani AI — independent citizen tool". Never the resident's photo, name, contact, landmark, coordinates or report reference. Show a preview of the card with a "Download image" button (for desktop Instagram users).
-4. **Keep:** X stays "Open X to post" with `share_url`. Separate public consent, "Draft ready — you post it yourself", and no "posted/published" claims all stay. Never open more than one tab per click; nothing opens automatically.
-5. **Tests:** Facebook/Instagram click copies text and opens `profile_url` once with opener severed; copy failure still opens and shows manual-copy message without claiming success; share button hidden when `navigator.canShare` is missing; share called with a PNG file + text; `AbortError` shows no error; card generator output contains no resident photo/contact/reference (assert the drawn strings); download button produces a PNG.
-
-Run `npm run typecheck`, `npm test`, `npm run build`; report exact results.
-
-**Owner Delhi live checklist (can run now, before or during FE-8):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → sign in with Google → My reports shows the report → 360px layout check.
+**Owner Delhi live checklist (run now):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → Facebook/Instagram: "Share to …" copies text + opens MCD page (paste works) → on a phone: "Share…" opens the share sheet with the card image → sign in with Google → My reports shows the report → 360px layout check.
 
 ## 1. Locked product decisions
 
@@ -128,7 +119,7 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 - [x] M4.9 Claude Code: optional Google sign-in via Supabase Auth (D-011): bearer verification, owner access to own reports, /me/reports, migration 0005. 2026-12-19.
 - [ ] M4.10 Owner: run migration 0005; set up Google OAuth client + Supabase Google provider + redirect URLs; fill frontend/.env.local.
 - [x] M4.11 Antigravity: FE-7 sign-in UI and My reports. Verified 2026-12-19.
-- [ ] M4.12 Antigravity: FE-8 one-tap social sharing (auto-copy + open, phone share sheet, safe share card). READY.
+- [x] M4.12 Antigravity: FE-8 one-tap social sharing (auto-copy + open, phone share sheet, safe share card). Verified 2026-12-19.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
 
@@ -1012,7 +1003,22 @@ Results: typecheck 0 errors; Vitest 8 files, 90/90 passed; build passed (Vite ch
 Not verified: live Google sign-in in the browser (owner).
 Next exact task: Antigravity FE-8 (section 0.1); owner live Delhi + sign-in check.
 
+Date/time: 2026-12-19T20:45:00+05:30
+Agent/tool: Antigravity (implemented) + Claude Code (verified/fixed)
+Task ID: FE-8 — one-tap social sharing
+Files changed (Antigravity): frontend/src/components/social/shareCard.ts (new), SocialShareSection.tsx, DashboardShell.tsx, tests/SocialShareSection.test.tsx
+Claude Code fixes (real-browser timing, not caught by mocked tests):
+  - Facebook/Instagram: clipboard write started after window.open; Chrome rejects writes once the new tab takes focus ("Document is not focused"). Now the write starts first, the tab opens in the same tick, and the result is awaited after. Test asserts call order.
+  - Phone share sheet: navigator.share was called after awaiting clipboard + canvas toBlob; Safari requires share directly in the tap. The card file is now pre-generated when the draft is ready, and share is called without prior awaits.
+Review: share card draws only category, broad locality, verified handles and attribution (no photo/contact/reference/landmark/coordinates); one tab per click; AbortError silent; no posted/published claims.
+Commands run: npm run typecheck; npm test; npm run build
+Results: typecheck 0 errors; Vitest 8 files, 93/93 passed; build passed.
+Not verified: real phone share sheet (Android Chrome / iPhone Safari) — owner.
+Next exact task: owner live Delhi + sign-in + phone sharing check (section 0.1).
+
 ## 7. Changelog
+
+- 2026-12-19: FE-8 verified with two timing fixes; section 0.1 waiting on owner live check.
 
 - 2026-12-19: FE-7 verified (sign-in UI + My reports); FE-8 READY.
 

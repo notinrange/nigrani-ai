@@ -812,3 +812,11 @@ npm run typecheck -> 0 errors
 npm test          -> 8 files, 90 passed (after 2 test-only fixes)
 npm run build     -> passed
 ```
+
+## FE-8 verification (2026-12-19, Claude Code)
+```text
+npm run typecheck -> 0 errors
+npm test          -> 8 files, 93 passed
+npm run build     -> passed
+```
+Fixes: clipboard write before opening the authority page (focus loss); share card pre-generated so navigator.share runs directly in the tap (Safari).

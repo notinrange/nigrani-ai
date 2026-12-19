@@ -502,6 +502,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             <SocialShareSection
               reportId={activeReportId}
               accessToken={activeAccessToken}
+              reviewedCategory={complaintDraft.reviewed_category}
             />
           )}
 

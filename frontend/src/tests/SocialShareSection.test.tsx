@@ -1,6 +1,12 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SocialShareSection } from '../components/social/SocialShareSection';
+import {
+  SHARE_CARD_FILENAME,
+  buildShareCardLines,
+  drawShareCard,
+  extractCategoryPhrase,
+} from '../components/social/shareCard';
 import { DashboardShell } from '../components/dashboard/DashboardShell';
 import { IncidentAnalysisResponse } from '../types/analysis';
 import { ComplaintDraftResponse } from '../types/complaint';
@@ -76,6 +82,10 @@ describe('FE-5 SocialShareSection (resident posts from own account)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    Object.assign(navigator, {
+      share: undefined,
+      canShare: undefined,
+    });
   });
 
   afterEach(() => {
@@ -246,7 +256,7 @@ describe('FE-5 SocialShareSection (resident posts from own account)', () => {
     expect(fallbackLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
-  it('shows profile links and no share button for Facebook and Instagram', async () => {
+  it('copies text and opens profile_url once with opener severed for Facebook and Instagram', async () => {
     const fetchSpy = vi
       .fn()
       .mockResolvedValueOnce({
@@ -260,6 +270,20 @@ describe('FE-5 SocialShareSection (resident posts from own account)', () => {
         json: async () => mockInstagramDraft,
       } as Response);
     vi.stubGlobal('fetch', fetchSpy);
+
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, {
+      clipboard: { writeText: writeTextSpy },
+      share: undefined,
+      canShare: undefined,
+    });
+
+    const fbTab = { opener: window } as unknown as Window;
+    const igTab = { opener: window } as unknown as Window;
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockReturnValueOnce(fbTab)
+      .mockReturnValueOnce(igTab);
 
     render(
       <SocialShareSection
@@ -281,14 +305,30 @@ describe('FE-5 SocialShareSection (resident posts from own account)', () => {
     expect(
       screen.queryByRole('button', { name: /Open X to post/i })
     ).not.toBeInTheDocument();
-    const fbLink = screen.getByRole('link', {
-      name: /Open Municipal Corporation of Delhi \(MCD\) page/i,
-    });
-    expect(fbLink).toHaveAttribute(
-      'href',
-      'https://facebook.com/MCDDelhiOfficial'
+    // Native share button hidden when navigator.canShare is missing
+    expect(
+      screen.queryByRole('button', { name: /Share…/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Share to Facebook/i }));
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://facebook.com/MCDDelhiOfficial',
+      '_blank'
     );
-    expect(fbLink).toHaveAttribute('rel', 'noopener noreferrer');
+    // The clipboard write must start before the new tab takes focus.
+    expect(writeTextSpy.mock.invocationCallOrder[0]).toBeLessThan(
+      openSpy.mock.invocationCallOrder[0]
+    );
+    expect(fbTab.opener).toBeNull();
+    await waitFor(() => {
+      expect(writeTextSpy).toHaveBeenCalledWith(mockFacebookDraft.text);
+    });
+    expect(
+      await screen.findByText(
+        /Text copied — paste it into your post \(Ctrl\+V or long-press → Paste\)/i
+      )
+    ).toBeInTheDocument();
 
     // Switch to Instagram (resets consent)
     fireEvent.click(
@@ -307,16 +347,237 @@ describe('FE-5 SocialShareSection (resident posts from own account)', () => {
 
     expect(await screen.findByText('290 characters')).toBeInTheDocument();
     expect(screen.getByText('@mcd_delhi_official')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Open X to post/i })
-    ).not.toBeInTheDocument();
-    const igLink = screen.getByRole('link', {
-      name: /Open Municipal Corporation of Delhi \(MCD\) page/i,
-    });
-    expect(igLink).toHaveAttribute(
-      'href',
-      'https://instagram.com/mcd_delhi_official'
+    fireEvent.click(screen.getByRole('button', { name: /Share to Instagram/i }));
+    expect(openSpy).toHaveBeenCalledTimes(2);
+    expect(openSpy).toHaveBeenLastCalledWith(
+      'https://instagram.com/mcd_delhi_official',
+      '_blank'
     );
+    expect(igTab.opener).toBeNull();
+  });
+
+  it('still opens Facebook page and shows manual copy guidance when clipboard write fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => mockFacebookDraft,
+      } as Response)
+    );
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: vi.fn().mockRejectedValueOnce(new Error('Clipboard denied')),
+      },
+      share: undefined,
+      canShare: undefined,
+    });
+    const fbTab = { opener: window } as unknown as Window;
+    const openSpy = vi.spyOn(window, 'open').mockReturnValueOnce(fbTab);
+
+    render(
+      <SocialShareSection
+        reportId={mockReportId}
+        accessToken={mockAccessToken}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Facebook' }));
+    fireEvent.click(
+      screen.getByLabelText(/public sharing on my own social media account/i)
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Prepare post draft/i })
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Share to Facebook/i })
+    );
+
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(fbTab.opener).toBeNull();
+    expect(await screen.findByText(/Copy failed/i)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Text copied — paste it into your post/i)
+    ).not.toBeInTheDocument();
+  });
+
+  it('shares PNG file and text via navigator.share when supported and ignores AbortError silently', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => mockInstagramDraft,
+      } as Response)
+    );
+
+    const mockCtx = {
+      fillStyle: '',
+      font: '',
+      textBaseline: '',
+      textAlign: '',
+      fillRect: vi.fn(),
+      fillText: vi.fn(),
+      measureText: (txt: string) => ({ width: txt.length * 10 }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx as unknown as CanvasRenderingContext2D
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => {
+      cb(new Blob(['fake-png'], { type: 'image/png' }));
+    });
+
+    const writeTextSpy = vi.fn().mockResolvedValue(undefined);
+    const shareSpy = vi.fn().mockResolvedValueOnce(undefined);
+    Object.assign(navigator, {
+      clipboard: { writeText: writeTextSpy },
+      canShare: vi.fn().mockReturnValue(true),
+      share: shareSpy,
+    });
+
+    render(
+      <SocialShareSection
+        reportId={mockReportId}
+        accessToken={mockAccessToken}
+        reviewedCategory="garbage_accumulation"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Instagram' }));
+    fireEvent.click(
+      screen.getByLabelText(/public sharing on my own social media account/i)
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Prepare post draft/i })
+    );
+
+    const shareBtn = await screen.findByRole('button', { name: /Share…/i });
+    fireEvent.click(shareBtn);
+
+    await waitFor(() => {
+      expect(shareSpy).toHaveBeenCalledTimes(1);
+    });
+    const sharePayload = shareSpy.mock.calls[0][0] as {
+      files: File[];
+      text: string;
+      title: string;
+    };
+    expect(sharePayload.text).toBe(mockInstagramDraft.text);
+    expect(sharePayload.files).toHaveLength(1);
+    expect(sharePayload.files[0]).toBeInstanceOf(File);
+    expect(sharePayload.files[0].type).toBe('image/png');
+
+    // AbortError must not display any error message
+    const abortErr = new Error('User cancelled');
+    abortErr.name = 'AbortError';
+    shareSpy.mockRejectedValueOnce(abortErr);
+    fireEvent.click(shareBtn);
+
+    await waitFor(() => {
+      expect(shareSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('draws only safe fields on the share card and downloads a PNG', async () => {
+    const drawnStrings: string[] = [];
+    const mockCtx = {
+      fillStyle: '',
+      font: '',
+      textBaseline: '',
+      textAlign: '',
+      fillRect: vi.fn(),
+      fillText: vi.fn((text: string) => {
+        drawnStrings.push(text);
+      }),
+      measureText: (txt: string) => ({ width: txt.length * 10 }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      mockCtx as unknown as CanvasRenderingContext2D
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => {
+      cb(new Blob(['fake-png'], { type: 'image/png' }));
+    });
+    const createObjUrlSpy = vi.fn(() => 'blob:share-card');
+    const revokeObjUrlSpy = vi.fn();
+    window.URL.createObjectURL = createObjUrlSpy;
+    window.URL.revokeObjectURL = revokeObjUrlSpy;
+
+    const categoryPhrase = extractCategoryPhrase(
+      mockXDraft.text,
+      'garbage_accumulation'
+    );
+    const input = {
+      categoryPhrase,
+      publicLocality: 'Bhalswa Dairy, Delhi',
+      handles: ['@MCD_Delhi'],
+    };
+
+    const lines = buildShareCardLines(input);
+    expect(lines).toEqual([
+      'CITIZEN INCIDENT REPORT',
+      'Garbage Accumulation reported',
+      'Bhalswa Dairy, Delhi',
+      '@MCD_Delhi',
+      'via Nigrani AI — independent citizen tool',
+    ]);
+
+    const canvas = document.createElement('canvas');
+    expect(drawShareCard(canvas, input)).toBe(true);
+    const joined = drawnStrings.join(' ');
+    expect(joined).toContain('Garbage Accumulation reported');
+    expect(joined).toContain('Bhalswa Dairy, Delhi');
+    expect(joined).toContain('@MCD_Delhi');
+    expect(joined).toContain('via Nigrani AI — independent citizen tool');
+    expect(joined).not.toContain(mockReference);
+    expect(joined).not.toContain(mockAccessToken);
+    expect(joined).not.toMatch(/98765|@example\.com|28\.74/);
+
+    // Verify Download image triggers a PNG download
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => mockXDraft,
+      } as Response)
+    );
+    let downloadedName = '';
+    const origCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      const el = origCreateElement(tagName);
+      if (tagName === 'a') {
+        el.click = () => {
+          downloadedName = el.getAttribute('download') || '';
+        };
+      }
+      return el;
+    });
+
+    render(
+      <SocialShareSection
+        reportId={mockReportId}
+        accessToken={mockAccessToken}
+        reviewedCategory="garbage_accumulation"
+      />
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'X' }));
+    fireEvent.click(
+      screen.getByLabelText(/public sharing on my own social media account/i)
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Prepare post draft/i })
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Download image/i })
+    );
+    await waitFor(() => {
+      expect(downloadedName).toBe(SHARE_CARD_FILENAME);
+    });
+    expect(createObjUrlSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjUrlSpy).toHaveBeenCalledWith('blob:share-card');
   });
 
   it('handles copy success and failure honestly', async () => {

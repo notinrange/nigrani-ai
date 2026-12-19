@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Megaphone,
   ShieldAlert,
@@ -9,6 +9,8 @@ import {
   RefreshCw,
   AlertTriangle,
   AtSign,
+  Download,
+  Share2,
 } from 'lucide-react';
 import {
   SocialDraftResponse,
@@ -20,10 +22,20 @@ import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
 import { Alert } from '../common/Alert';
+import {
+  SHARE_CARD_FILENAME,
+  ShareCardInput,
+  drawShareCard,
+  extractCategoryPhrase,
+  formatHandlesList,
+  generateShareCardBlob,
+  generateShareCardFile,
+} from './shareCard';
 
 export interface SocialShareSectionProps {
   reportId: string | null | undefined;
   accessToken: string | null | undefined;
+  reviewedCategory?: string | null;
   className?: string;
 }
 
@@ -35,9 +47,55 @@ const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   INSTAGRAM: 'Instagram',
 };
 
+function canUseFileShare(): boolean {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.share !== 'function' ||
+    typeof navigator.canShare !== 'function'
+  ) {
+    return false;
+  }
+  try {
+    const probe = new File([''], 'probe.png', { type: 'image/png' });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function openExternalSafely(url: string): boolean {
+  // Passing "noopener" makes window.open return null even on success, which
+  // would wrongly report a blocked popup. Open, then sever the opener link.
+  const openedWindow = window.open(url, '_blank');
+  if (openedWindow) {
+    openedWindow.opener = null;
+    return true;
+  }
+  return false;
+}
+
 export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
   reportId,
   accessToken,
+  reviewedCategory = null,
   className = '',
 }) => {
   const [platform, setPlatform] = useState<SocialPlatform | ''>('');
@@ -45,8 +103,28 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [draft, setDraft] = useState<SocialDraftResponse | null>(null);
-  const [popupBlocked, setPopupBlocked] = useState(false);
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [popupBlockedUrl, setPopupBlockedUrl] = useState<string | null>(null);
+  const [popupBlockedLabel, setPopupBlockedLabel] = useState<string>('');
+  const [copyState, setCopyState] = useState<
+    'idle' | 'copied' | 'copied_paste' | 'failed'
+  >('idle');
+  const [isDownloadingCard, setIsDownloadingCard] = useState(false);
+  const [isSharingNative, setIsSharingNative] = useState(false);
+  const [cardError, setCardError] = useState<string | null>(null);
+
+  const draftTextRef = useRef<HTMLPreElement>(null);
+  const cardCanvasRef = useRef<HTMLCanvasElement>(null);
+
+  const fileShareSupported = useMemo(() => canUseFileShare(), []);
+
+  const shareCardInput = useMemo<ShareCardInput | null>(() => {
+    if (!draft) return null;
+    return {
+      categoryPhrase: extractCategoryPhrase(draft.text, reviewedCategory),
+      publicLocality: draft.public_locality,
+      handles: formatHandlesList(draft.authority_tags.map((t) => t.handle)),
+    };
+  }, [draft, reviewedCategory]);
 
   useEffect(() => {
     setPlatform('');
@@ -54,9 +132,50 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     setIsSubmitting(false);
     setErrorMsg(null);
     setDraft(null);
-    setPopupBlocked(false);
+    setPopupBlockedUrl(null);
+    setPopupBlockedLabel('');
     setCopyState('idle');
+    setCardError(null);
   }, [reportId]);
+
+  useEffect(() => {
+    if (cardCanvasRef.current && shareCardInput) {
+      drawShareCard(cardCanvasRef.current, shareCardInput);
+    }
+  }, [shareCardInput]);
+
+  // Prepare the share card file ahead of the tap: Safari only allows
+  // navigator.share() directly inside the user's click, with no awaits before it.
+  const [cardFile, setCardFile] = useState<File | null>(null);
+  useEffect(() => {
+    setCardFile(null);
+    if (!shareCardInput || !fileShareSupported) return;
+    let cancelled = false;
+    generateShareCardFile(shareCardInput)
+      .then((file) => {
+        if (!cancelled) setCardFile(file);
+      })
+      .catch(() => {
+        if (!cancelled) setCardFile(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shareCardInput, fileShareSupported]);
+
+  const selectDraftTextForManualCopy = () => {
+    const el = draftTextRef.current;
+    if (!el || typeof window.getSelection !== 'function') return;
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    } catch {
+      // Ignore selection API failures in restricted environments.
+    }
+  };
 
   const handlePlatformChange = (nextPlatform: SocialPlatform) => {
     setPlatform(nextPlatform);
@@ -72,8 +191,10 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     if (!canPrepare || !platform) return;
 
     setErrorMsg(null);
-    setPopupBlocked(false);
+    setPopupBlockedUrl(null);
+    setPopupBlockedLabel('');
     setCopyState('idle');
+    setCardError(null);
 
     const cleanId = (reportId || '').trim();
     const cleanToken = (accessToken || '').trim();
@@ -107,40 +228,134 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
 
   const handleOpenX = () => {
     if (!draft || draft.platform !== 'X' || !draft.share_url) return;
-
-    // Passing "noopener" makes window.open return null even on success, which
-    // would wrongly report a blocked popup. Open, then sever the opener link.
-    const openedWindow = window.open(draft.share_url, '_blank');
-    if (openedWindow) {
-      openedWindow.opener = null;
-      setPopupBlocked(false);
+    const opened = openExternalSafely(draft.share_url);
+    if (opened) {
+      setPopupBlockedUrl(null);
+      setPopupBlockedLabel('');
     } else {
-      setPopupBlocked(true);
+      setPopupBlockedUrl(draft.share_url);
+      setPopupBlockedLabel('Open X to post');
+    }
+  };
+
+  const handleShareToPageWithAutoCopy = async (
+    targetUrl: string,
+    fallbackLabel: string
+  ) => {
+    if (!draft) return;
+
+    // Start the clipboard write while this page still has focus (browsers reject it
+    // once the new tab takes focus), then open synchronously so popup blockers keep
+    // the user activation. Await the copy result afterwards.
+    const copyPromise = copyTextToClipboard(draft.text);
+    const opened = openExternalSafely(targetUrl);
+    if (opened) {
+      setPopupBlockedUrl(null);
+      setPopupBlockedLabel('');
+    } else {
+      setPopupBlockedUrl(targetUrl);
+      setPopupBlockedLabel(fallbackLabel);
+    }
+
+    const ok = await copyPromise;
+    if (ok) {
+      setCopyState('copied_paste');
+    } else {
+      selectDraftTextForManualCopy();
+      setCopyState('failed');
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (!draft || !shareCardInput || isSharingNative) return;
+    setCardError(null);
+    setIsSharingNative(true);
+
+    // Start the copy and open the share sheet in the same tick as the tap.
+    const copyPromise = copyTextToClipboard(draft.text).then((copiedOk) => {
+      if (copiedOk) {
+        setCopyState('copied_paste');
+      } else {
+        selectDraftTextForManualCopy();
+        setCopyState('failed');
+      }
+    });
+
+    try {
+      const file = cardFile ?? (await generateShareCardFile(shareCardInput));
+      await navigator.share({
+        files: [file],
+        text: draft.text,
+        title: shareCardInput.categoryPhrase,
+      });
+      await copyPromise;
+    } catch (err: unknown) {
+      const isAbort =
+        typeof err === 'object' &&
+        err !== null &&
+        'name' in err &&
+        (err as { name?: unknown }).name === 'AbortError';
+      if (isAbort) {
+        // User cancelled the native share sheet; stay silent.
+        return;
+      }
+      // Fall back to step 1 (open X share_url or first authority profile page + copy status).
+      const fallbackUrl =
+        draft.platform === 'X'
+          ? draft.share_url
+          : draft.authority_tags[0]?.profile_url ?? null;
+      const fallbackLabel =
+        draft.platform === 'X'
+          ? 'Open X to post'
+          : `Share to ${PLATFORM_LABELS[draft.platform]}`;
+      if (fallbackUrl) {
+        const opened = openExternalSafely(fallbackUrl);
+        if (!opened) {
+          setPopupBlockedUrl(fallbackUrl);
+          setPopupBlockedLabel(fallbackLabel);
+        }
+      }
+    } finally {
+      setIsSharingNative(false);
     }
   };
 
   const handleCopyPostText = async () => {
     if (!draft) return;
-
-    let ok = false;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(draft.text);
-        ok = true;
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = draft.text;
-        document.body.appendChild(textarea);
-        textarea.select();
-        ok = document.execCommand('copy');
-        document.body.removeChild(textarea);
-      }
-    } catch {
-      ok = false;
+    const ok = await copyTextToClipboard(draft.text);
+    if (ok) {
+      setCopyState('copied');
+      setTimeout(() => setCopyState('idle'), 4000);
+    } else {
+      selectDraftTextForManualCopy();
+      setCopyState('failed');
     }
+  };
 
-    setCopyState(ok ? 'copied' : 'failed');
-    setTimeout(() => setCopyState('idle'), 4000);
+  const handleDownloadCard = async () => {
+    if (!shareCardInput || isDownloadingCard) return;
+    setCardError(null);
+    setIsDownloadingCard(true);
+
+    try {
+      const blob = await generateShareCardBlob(shareCardInput);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = SHARE_CARD_FILENAME;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err: unknown) {
+      setCardError(
+        err instanceof Error
+          ? err.message
+          : 'Could not download the share card image.'
+      );
+    } finally {
+      setIsDownloadingCard(false);
+    }
   };
 
   const handleChooseAnotherPlatform = () => {
@@ -148,17 +363,24 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     setPlatform('');
     setConsentPublicSharing(false);
     setErrorMsg(null);
-    setPopupBlocked(false);
+    setPopupBlockedUrl(null);
+    setPopupBlockedLabel('');
     setCopyState('idle');
+    setCardError(null);
   };
 
-  const copied = copyState === 'copied';
+  const isCopiedButton = copyState === 'copied' || copyState === 'copied_paste';
   const isXWithShareUrl = Boolean(
     draft && draft.platform === 'X' && draft.share_url
   );
-  const showAuthorityProfileLinks = Boolean(
+  const primaryPageTag =
     draft && draft.platform !== 'X' && draft.authority_tags.length > 0
-  );
+      ? draft.authority_tags[0]
+      : null;
+  const extraPageTags =
+    draft && draft.platform !== 'X' && draft.authority_tags.length > 1
+      ? draft.authority_tags.slice(1)
+      : [];
 
   return (
     <Card className={`p-4 sm:p-6 border-slate-300 bg-slate-50/40 space-y-5 ${className}`}>
@@ -318,12 +540,74 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
               Exact post draft text (read-only)
             </span>
             <pre
+              ref={draftTextRef}
               aria-label="Social post draft text"
-              className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-900 font-sans leading-relaxed whitespace-pre-wrap break-words"
+              className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-900 font-sans leading-relaxed whitespace-pre-wrap break-words select-all"
             >
               {draft.text}
             </pre>
           </div>
+
+          {/* Copy / paste status feedback */}
+          {copyState === 'copied_paste' && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-900 font-medium"
+            >
+              Text copied — paste it into your post (Ctrl+V or long-press → Paste)
+            </div>
+          )}
+          {copyState === 'failed' && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 font-medium"
+            >
+              Copy failed. The text is selected above — press Ctrl+C or long-press to copy it manually.
+            </div>
+          )}
+
+          {/* Safe generated share card preview & download */}
+          {shareCardInput && (
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="space-y-0.5">
+                <h3 className="text-xs font-semibold text-slate-900">
+                  Safe awareness image (optional)
+                </h3>
+                <p className="text-[11px] text-slate-600 leading-snug">
+                  Contains only the incident type, broad area, tagged handles, and Nigrani AI attribution — never your photo, contact details, landmark, coordinates, or report reference.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <canvas
+                  ref={cardCanvasRef}
+                  role="img"
+                  aria-label={`Safe share card preview: ${shareCardInput.categoryPhrase}, ${shareCardInput.publicLocality}`}
+                  className="w-full max-w-[220px] aspect-square rounded-xl border border-slate-200 bg-slate-900 shrink-0"
+                />
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownloadCard}
+                    disabled={isDownloadingCard}
+                    isLoading={isDownloadingCard}
+                    leftIcon={<Download className="w-3.5 h-3.5" aria-hidden="true" />}
+                    className="w-full sm:w-auto text-xs"
+                  >
+                    Download image
+                  </Button>
+                  {cardError && (
+                    <p role="alert" className="text-xs text-rose-700">
+                      {cardError}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Tagged authorities */}
           {draft.authority_tags.length > 0 && (
@@ -377,8 +661,8 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </p>
           </div>
 
-          {/* Popup blocked fallback link for X */}
-          {popupBlocked && draft.platform === 'X' && draft.share_url && (
+          {/* Popup blocked fallback link */}
+          {popupBlockedUrl && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/90 p-3 flex items-start gap-2 text-xs text-amber-950">
               <AlertTriangle
                 className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
@@ -389,12 +673,12 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
                   Your browser blocked the new tab. Tap the link below to open it directly:
                 </p>
                 <a
-                  href={draft.share_url}
+                  href={popupBlockedUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 font-semibold text-brand-800 underline hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
                 >
-                  <span>Open X to post</span>
+                  <span>{popupBlockedLabel}</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
               </div>
@@ -403,10 +687,25 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
 
           {/* Actions */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 pt-1">
-            {isXWithShareUrl && (
+            {fileShareSupported && (
               <Button
                 type="button"
                 variant="primary"
+                size="md"
+                onClick={handleNativeShare}
+                disabled={isSharingNative}
+                isLoading={isSharingNative}
+                leftIcon={<Share2 className="w-4 h-4" aria-hidden="true" />}
+                className="w-full sm:w-auto"
+              >
+                Share…
+              </Button>
+            )}
+
+            {isXWithShareUrl && (
+              <Button
+                type="button"
+                variant={fileShareSupported ? 'secondary' : 'primary'}
                 size="md"
                 onClick={handleOpenX}
                 leftIcon={<ExternalLink className="w-4 h-4" aria-hidden="true" />}
@@ -416,13 +715,35 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
               </Button>
             )}
 
+            {primaryPageTag && (
+              <Button
+                type="button"
+                variant={fileShareSupported ? 'secondary' : 'primary'}
+                size="md"
+                onClick={() =>
+                  handleShareToPageWithAutoCopy(
+                    primaryPageTag.profile_url,
+                    `Share to ${PLATFORM_LABELS[draft.platform]}`
+                  )
+                }
+                leftIcon={<ExternalLink className="w-4 h-4" aria-hidden="true" />}
+                className="w-full sm:w-auto"
+              >
+                Share to {PLATFORM_LABELS[draft.platform]}
+              </Button>
+            )}
+
             <Button
               type="button"
-              variant={isXWithShareUrl ? 'secondary' : 'primary'}
+              variant={
+                fileShareSupported || isXWithShareUrl || primaryPageTag
+                  ? 'secondary'
+                  : 'primary'
+              }
               size="md"
               onClick={handleCopyPostText}
               leftIcon={
-                copied ? (
+                isCopiedButton ? (
                   <Check className="w-4 h-4" aria-hidden="true" />
                 ) : (
                   <Copy className="w-4 h-4" aria-hidden="true" />
@@ -430,22 +751,21 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
               }
               className="w-full sm:w-auto"
             >
-              {copied ? 'Copied post text' : 'Copy post text'}
+              {isCopiedButton ? 'Copied post text' : 'Copy post text'}
             </Button>
 
-            {showAuthorityProfileLinks &&
-              draft.authority_tags.map((tag) => (
-                <a
-                  key={`link-${tag.authority_name}-${tag.profile_url}`}
-                  href={tag.profile_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 w-full sm:w-auto"
-                >
-                  <span>Open {tag.authority_name} page</span>
-                  <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
-                </a>
-              ))}
+            {extraPageTags.map((tag) => (
+              <a
+                key={`link-${tag.authority_name}-${tag.profile_url}`}
+                href={tag.profile_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 w-full sm:w-auto"
+              >
+                <span>Open {tag.authority_name} page</span>
+                <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
+            ))}
 
             <Button
               type="button"
@@ -458,16 +778,8 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
               Prepare for another platform
             </Button>
 
-            <span
-              role="status"
-              aria-live="polite"
-              className={
-                copyState === 'failed' ? 'text-xs text-rose-700' : 'sr-only'
-              }
-            >
+            <span role="status" aria-live="polite" className="sr-only">
               {copyState === 'copied' && 'Post text copied to clipboard.'}
-              {copyState === 'failed' &&
-                'Copy failed. Select the post draft text above and copy it manually.'}
             </span>
           </div>
         </div>
