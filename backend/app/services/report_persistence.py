@@ -74,6 +74,8 @@ def persist_report(
         "landmark": form.landmark,
         "latitude": form.latitude,
         "longitude": form.longitude,
+        "state_code": form.state_code,
+        "city": form.city,
         "image_storage_key": object_path,
         "image_mime_type": image.mime_type,
         "image_size_bytes": image.size_bytes,

@@ -38,6 +38,11 @@ Multipart fields:
 - `locality` required
 - `landmark` optional
 - `latitude`, `longitude` optional and must be paired/range checked
+- `state_code` optional: Indian state/UT code (ISO 3166-2:IN without `IN-`, e.g.
+  `DL`, `GJ`, `PB`, `HR`, `BR`), case-insensitive; unknown codes are rejected. Used
+  for routing. Without it only national contacts can be offered.
+- `city` optional, 1–100 chars; matched case-insensitively against city-level
+  authority contacts. Use the names from `GET /api/v1/jurisdictions`.
 - `contact_name`, `contact_email`, `contact_phone` optional
 - `include_contact_in_complaint` boolean default false
 - `consent_ai_processing` must be true
@@ -73,6 +78,9 @@ The endpoint returns only safe report information and a short-lived signed URL f
   "description": "A large accumulation of garbage is visible near the roadside.",
   "locality": "Bhalswa Dairy, North West Delhi",
   "landmark": "Near the local market",
+  "state_code": "DL",
+  "state_name": "Delhi",
+  "city": null,
   "latitude": 28.76237,
   "longitude": 77.1673,
   "submitted_at": "2026-11-08T10:00:00Z",
@@ -157,6 +165,25 @@ analysis persistence returns a safe `503`; invalid provider output returns
 `502` `AI_INVALID_RESPONSE`. No access token, token hash, contact data, raw
 prompt, image bytes or private storage path is returned or logged.
 
+## `GET /api/v1/jurisdictions`
+
+Public, no token. Lists the states and cities that have at least one active,
+verified authority contact, for the report form's state/city selectors. Returns
+coverage only, never contact values. National (`IN`) contacts are not listed.
+
+```json
+{
+  "states": [
+    { "code": "DL", "name": "Delhi", "cities": [] },
+    { "code": "GJ", "name": "Gujarat", "cities": ["Ahmedabad"] }
+  ]
+}
+```
+
+`cities` is empty when the state's contacts apply statewide. The form should still
+let the resident pick a state that is not listed (any valid `state_code`) or leave
+it empty; routing then offers only what exists. Errors: `503` `REPORT_RETRIEVAL_FAILED`.
+
 ## `POST /api/v1/reports/{report_id}/complaint-draft`
 
 Implemented in M3.1/M3.2. Requires `X-Report-Access-Token` and a `COMPLETED`
@@ -193,27 +220,29 @@ Response `200`:
   "reviewed_category": "garbage_accumulation",
   "route": {
     "status": "SUGGESTED",
-    "recommended_channel": "MCD_GUIDED",
-    "reason": "Suggested for this category: MCD official portal. This is a suggestion, not a guarantee of jurisdiction; you choose where to send."
+    "recommended_contact_id": "uuid-1",
+    "reason": "Suggested for this category in your area: Municipal Corporation of Delhi (MCD) (email). This is a suggestion, not a guarantee of jurisdiction; you choose where to send."
   },
   "channels": [
     {
-      "channel": "MCD_GUIDED",
-      "label": "MCD official portal",
-      "kind": "PORTAL",
-      "destination": "https://mcdonline.nic.in/",
+      "contact_id": "uuid-1",
+      "authority_name": "Municipal Corporation of Delhi (MCD)",
+      "label": "Municipal Corporation of Delhi (MCD) (email)",
+      "kind": "EMAIL",
+      "destination": "support-mcd@mcd.nic.in",
       "recommended": true
     },
     {
-      "channel": "CM_JANSUNWAI_GUIDED",
-      "label": "CM Jan Sunwai portal (Delhi)",
+      "contact_id": "uuid-2",
+      "authority_name": "CM Jan Sunwai (Delhi)",
+      "label": "CM Jan Sunwai (Delhi) (official portal)",
       "kind": "PORTAL",
       "destination": "https://cmjansunwai.delhi.gov.in/onlineComplaint",
       "recommended": false
     }
   ],
   "draft": {
-    "subject": "Resident report NG-2026-ABC234: garbage accumulation at Bhalswa Dairy",
+    "subject": "Resident report NG-2026-ABC234: garbage accumulation at Bhalswa Dairy, Delhi",
     "body": "Dear Sir/Madam,\n\n..."
   },
   "contact_included": false,
@@ -224,14 +253,21 @@ Response `200`:
 }
 ```
 
-- `route.status` is `SUGGESTED` or `NEEDS_MANUAL_REVIEW`. `NEEDS_MANUAL_REVIEW`
-  has `recommended_channel: null` (category `unclear`, or the rule's channel is
-  not configured).
-- `channels` lists only channels with a verified destination configured in
-  backend settings (`CPCB_COMPLAINT_EMAIL`, `MCD_OFFICIAL_COMPLAINT_URL`,
-  `CM_JANSUNWAI_COMPLAINT_URL`); empty values disable a channel. It may be empty.
-  `kind` is `EMAIL` (destination is an email address) or `PORTAL` (https URL).
-  Destinations never come from the model or the request.
+- Routing (deterministic, never from model output or the request): active rows
+  of the `authority_contacts` table (migration 0004) for the report's
+  `state_code`/`city`, plus national (`IN`) rows. Only `EMAIL` and `PORTAL`
+  contacts are complaint channels. A contact matches when its `categories`
+  include the resident's `reviewed_category` (or are empty = any). The
+  recommendation is the most local match (city > state > national), then lowest
+  `priority`, then email before portal.
+- `route.status` is `SUGGESTED` or `NEEDS_MANUAL_REVIEW` (`recommended_contact_id:
+  null`): category `unclear`, no state on the report, no contact for the category
+  in the area, or no contacts at all. `reason` says which.
+- `channels` lists every active private contact for the area, recommended first;
+  it may be empty. `kind` is `EMAIL` (destination is an email address) or
+  `PORTAL` (https URL). Pass the chosen `contact_id` to handoff.
+- The location line in the draft adds city/state when they are not already in
+  the locality text.
 - Contact details appear in `draft.body` only when the report was created with
   `include_contact_in_complaint=true`; `contact_included` says whether they did.
 - The subject/body are editable by the resident; M3.4/M3.5 handoff will accept
@@ -256,22 +292,24 @@ Request (JSON, unknown fields rejected; the destination is never accepted from t
 
 ```json
 {
-  "channel": "CPCB_EMAIL",
+  "contact_id": "uuid-1",
   "subject": "resident-edited subject (1–200 chars)",
   "body": "resident-edited body (20–5000 chars)",
   "user_approved": true
 }
 ```
 
-`channel` is one of `CPCB_EMAIL`, `MCD_GUIDED`, `CM_JANSUNWAI_GUIDED`, and must be
-configured (see complaint-draft `channels`).
+`contact_id` must be one of the complaint-draft `channels` for this report: an
+active `EMAIL`/`PORTAL` contact for the report's area. Otherwise `409`
+`CHANNEL_NOT_AVAILABLE` (inactive, other state/city, social, unknown).
 
 Response `200` (email channel):
 
 ```json
 {
   "submission_id": "uuid",
-  "channel": "CPCB_EMAIL",
+  "contact_id": "uuid-1",
+  "authority_name": "Municipal Corporation of Delhi (MCD)",
   "kind": "EMAIL",
   "status": "COMPOSE_OPENED",
   "destination": "verified-address@example",
@@ -285,7 +323,7 @@ Response `200` (email channel):
 }
 ```
 
-Portal channels (`MCD_GUIDED`, `CM_JANSUNWAI_GUIDED`) return `kind: "PORTAL"`,
+Portal contacts return `kind: "PORTAL"`,
 `status: "PORTAL_OPENED"`, `official_url` set, `compose_url`/`fallback_url` null,
 and the same `copy_text`/`attachment_instruction`; `next_step` tells the resident
 to paste the text and complete login/OTP/submission on the portal themselves.
@@ -298,7 +336,8 @@ to paste the text and complete login/OTP/submission on the portal themselves.
   response to the resident's click, and offer `fallback_url` ("use my default
   email app") and `copy_text`. Very long bodies may be cut by some mail clients;
   `copy_text` is the fallback.
-- Side effects: inserts a `report_submissions` row (destination from settings,
+- Side effects: inserts a `report_submissions` row (`channel` `EMAIL`/`PORTAL`,
+  `authority_contact_id`, `authority_name`, destination from the contacts table,
   resident's subject/body, `approved_at`), sets `reports.consent_private_handoff_at`
   if not already set, appends `HANDOFF_COMPOSE_OPENED` / `HANDOFF_PORTAL_OPENED`
   event (no body, recipient or contact). Each call creates a new handoff record.
@@ -320,7 +359,8 @@ the UI can show per-channel status after a page reload.
   "submissions": [
     {
       "submission_id": "uuid",
-      "channel": "MCD_GUIDED",
+      "kind": "PORTAL",
+      "authority_name": "CM Jan Sunwai (Delhi)",
       "status": "USER_CONFIRMED_SUBMITTED",
       "self_reported": true,
       "acknowledgement_reference": "MCD/2026/12345",
@@ -333,15 +373,16 @@ the UI can show per-channel status after a page reload.
 ```
 
 `status` is one of `COMPOSE_OPENED`, `PORTAL_OPENED`, `USER_CONFIRMED_SENT`,
-`USER_CONFIRMED_SUBMITTED`. Ordered oldest first. Errors: `401`, `404`
+`USER_CONFIRMED_SUBMITTED`. `authority_name` may be `null` for records created
+before migration 0004 (legacy channels map to `kind`). Ordered oldest first. Errors: `401`, `404`
 `REPORT_ACCESS_DENIED`, `503` `REPORT_RETRIEVAL_FAILED`.
 
 ## `POST /api/v1/reports/{report_id}/social-drafts`
 
-Implemented in M4.1/M4.2. Requires `X-Report-Access-Token`, a prior
-complaint-draft (resident-reviewed summary and category) and a separate
-public-sharing consent. Draft only: no X API, no Meta Graph API, nothing is
-published. An authorised Nigrani AI operator reviews and posts manually.
+D-004 revised 2026-12-19: the **resident posts from their own account**. Nigrani
+AI never posts (no X API, no Meta Graph API, no auto-posting). Requires
+`X-Report-Access-Token`, a prior complaint-draft (resident-reviewed summary and
+category) and a separate public-sharing consent.
 
 Request (JSON, unknown fields rejected; the client cannot supply post text):
 
@@ -349,9 +390,9 @@ Request (JSON, unknown fields rejected; the client cannot supply post text):
 { "platform": "X", "consent_public_sharing": true }
 ```
 
-`platform` is `X` or `FACEBOOK`. `consent_public_sharing` must be `true`, else
-`422` `PUBLIC_SHARING_CONSENT_REQUIRED`. AI-processing or complaint consent never
-implies public consent.
+`platform` is `X`, `FACEBOOK` or `INSTAGRAM`. `consent_public_sharing` must be
+`true`, else `422` `PUBLIC_SHARING_CONSENT_REQUIRED`. AI-processing or complaint
+consent never implies public consent.
 
 Response `200`:
 
@@ -359,38 +400,50 @@ Response `200`:
 {
   "submission_id": "uuid",
   "platform": "X",
-  "channel": "CPCB_SOCIAL_X",
+  "channel": "SOCIAL_X",
   "status": "SOCIAL_READY",
-  "text": "Resident-reported concern in Bhalswa Dairy: possible garbage accumulation. ... Concerned authorities, please verify. Via Nigrani AI (independent; not a government body).",
-  "character_count": 212,
+  "text": "Possible garbage accumulation reported in Bhalswa Dairy, Delhi. Mixed waste is piled beside the road. @MCD_Delhi please check and take action. (via Nigrani AI, independent citizen tool)",
+  "character_count": 186,
   "character_limit": 280,
-  "public_locality": "Bhalswa Dairy",
+  "public_locality": "Bhalswa Dairy, Delhi",
+  "authority_tags": [
+    { "authority_name": "Municipal Corporation of Delhi (MCD)", "handle": "MCD_Delhi", "profile_url": "https://x.com/MCD_Delhi" }
+  ],
+  "share_url": "https://x.com/intent/tweet?text=Possible%20garbage...",
   "image_included": false,
   "privacy_notes": [
     "Your name, phone, email, landmark and exact coordinates are never included.",
-    "No photo is included: faces and number plates cannot be blurred reliably yet.",
-    "An operator reviews the text before anything is posted."
+    "This will be public on your own account. Nigrani AI does not add your photo; if you add one, make sure no faces, number plates or home details are visible."
   ],
-  "publishing_note": "Not published. A Nigrani AI operator will check accuracy, privacy and tone, then may post it manually from Nigrani AI's own account. A social post is not an official complaint or acknowledgement.",
+  "posting_note": "Nothing is posted automatically. \"Open X\" fills in the text; check it and press Post yourself from your own account. A social post is not an official complaint.",
   "created_at": "2026-12-19T10:00:00Z"
 }
 ```
 
-- Text is a fixed template built from the resident-reviewed summary and
-  category (no model call). Contact name/email/phone, landmark, emails, phone-like
-  numbers (7+ digits), links and coordinates are replaced with `[removed]`; when
-  that happens the first privacy note says so.
+- `authority_tags`: up to 2 verified accounts from `authority_contacts` for this
+  platform, the report's area and the reviewed category (most local first). X and
+  Instagram tags appear in `text` as `@handle`; Facebook uses the authority name.
+  Empty when nothing verified is on file (a privacy note says no one is tagged).
+- `share_url`: X only — `https://x.com/intent/tweet?text=<url-encoded text>`. The
+  frontend opens it in a new tab on the resident's click; the resident presses
+  Post. `null` for Facebook/Instagram, which do not accept prefilled text from a
+  website: show "Copy text" and link to each tag's `profile_url`.
+- Text is a fixed template from the resident-reviewed summary and category (no
+  model call). Contact name/email/phone, landmark, emails, phone-like numbers
+  (7+ digits), links and coordinates are replaced with `[removed]`; when that
+  happens the first privacy note says so.
 - `public_locality` keeps only comma-separated locality parts with no digits
-  (drops house numbers and PIN codes), falling back to `Delhi`. The report
+  (drops house numbers and PIN codes) plus the state name; if nothing safe
+  remains it falls back to city/state, or "the reported area". The report
   reference, landmark and coordinates are never included.
-- X text is kept within 280 characters (`character_count` is a plain character
-  count, an approximation of X's own counting). Facebook has `character_limit: null`.
-- `image_included` is always `false` in the MVP: automated face/number-plate
-  redaction is not available, so no photo is published.
-- Side effects: inserts a `report_submissions` row (`CPCB_SOCIAL_X` /
-  `CPCB_SOCIAL_FACEBOOK`, `SOCIAL_READY`, post text as body), sets
-  `reports.consent_public_sharing_at` if not already set, appends a
-  `SOCIAL_DRAFT_READY` event (no post text). Each call creates a new draft.
+- X text is kept within 280 characters (plain character count, an approximation
+  of X's own counting). Facebook/Instagram have `character_limit: null`.
+- `image_included` is always `false`: Nigrani AI never attaches the photo.
+- Side effects: inserts a `report_submissions` row (`SOCIAL_X` /
+  `SOCIAL_FACEBOOK` / `SOCIAL_INSTAGRAM`, `SOCIAL_READY`, post text as body,
+  first tag's contact id/name), sets `reports.consent_public_sharing_at` if not
+  already set, appends a `SOCIAL_DRAFT_READY` event (no post text). Each call
+  creates a new draft.
 - Social drafts are not returned by `GET /submissions` (private channels only).
 
 Errors: `401`; `404` `REPORT_ACCESS_DENIED`; `409` `REVIEW_REQUIRED` (no reviewed
@@ -399,7 +452,7 @@ summary/category yet); `422` `PUBLIC_SHARING_CONSENT_REQUIRED`; `422`
 
 ## Social publication tracking
 
-There is no public publication endpoint in the MVP. An authorised Nigrani operator publishes manually outside the app. For the internal demo, keep the actual post URL in an internal note or omit it; do not expose an unauthenticated endpoint to mark posts published. A future release may add a protected operator console.
+There is no publication endpoint in the MVP. The resident posts from their own account (D-004 revised); the app does not track whether they posted. For the internal demo, keep the actual post URL in an internal note or omit it; do not expose an unauthenticated endpoint to mark posts published. A future release may add a protected operator console.
 
 ## `POST /api/v1/reports/{report_id}/submission-confirmation`
 
@@ -417,8 +470,8 @@ Request:
 }
 ```
 
-- The backend derives the new status from the channel: `CPCB_EMAIL` →
-  `USER_CONFIRMED_SENT`; portal channels → `USER_CONFIRMED_SUBMITTED`.
+- The backend derives the new status from the kind: `EMAIL` →
+  `USER_CONFIRMED_SENT`; `PORTAL` → `USER_CONFIRMED_SUBMITTED`.
 - Allowed from `COMPOSE_OPENED`/`PORTAL_OPENED`. Calling again on an already
   confirmed submission only adds/updates `acknowledgement_reference`; the first
   confirmation time is kept and no duplicate timeline event is added.

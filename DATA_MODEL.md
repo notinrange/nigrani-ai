@@ -85,6 +85,12 @@ Tracks each handoff/channel independently.
 
 Append-only timeline. Fields: `id`, `report_id`, `event_type`, `channel` nullable, `message_safe` (no PII), `metadata_safe` JSONB, `created_at`.
 
+### `authority_contacts` (migration 0004)
+
+Verified authority channels used for routing and social tags. Columns: `id`, `state_code` (ISO 3166-2:IN code without `IN-`, or `IN` = national), `city` (null = statewide), `authority_name`, `channel_type` (`EMAIL`/`PORTAL`/`X`/`FACEBOOK`/`INSTAGRAM`), `value` (email or https URL), `handle` (X/Instagram username without `@`), `categories` (incident categories; empty = any), `priority` (lower first), `source_url` (https, official site), `verified_at`, `active` (requires `verified_at`), `notes`. RLS enabled with no policies: backend secret key only. Edit rows in the Supabase Table Editor.
+
+Migration 0004 also adds `reports.state_code`, `reports.city`, `report_submissions.authority_contact_id` and `report_submissions.authority_name`, and widens the submissions channel check to `EMAIL`, `PORTAL`, `SOCIAL_X`, `SOCIAL_FACEBOOK`, `SOCIAL_INSTAGRAM` (legacy values kept).
+
 ## 3. Storage
 
 Create a **private** Supabase Storage bucket:

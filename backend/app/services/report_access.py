@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from app.core.jurisdictions import state_name
 from app.core.errors import ReportAccessDeniedError
 from app.core.tokens import verify_report_access_token
 from app.repositories.reports import SupabaseReportRepository
@@ -198,6 +199,9 @@ def _build_report_response(
         description=str(row["user_description"]),
         locality=str(row["locality"]),
         landmark=row.get("landmark"),
+        state_code=row.get("state_code"),
+        state_name=state_name(row.get("state_code")),
+        city=row.get("city"),
         latitude=row.get("latitude"),
         longitude=row.get("longitude"),
         submitted_at=submitted_at,

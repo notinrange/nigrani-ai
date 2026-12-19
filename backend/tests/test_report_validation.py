@@ -321,3 +321,20 @@ def test_reports_route_declares_multipart_form_data() -> None:
     openapi = create_app(Settings(_env_file=None, app_env="test")).openapi()
 
     assert "multipart/form-data" in openapi["paths"]["/api/v1/reports"]["post"]["requestBody"]["content"]
+
+
+def test_state_code_is_normalized_and_validated() -> None:
+    assert valid_form(state_code=" dl ").state_code == "DL"
+    assert valid_form(state_code="").state_code is None
+    assert valid_form().state_code is None
+    with pytest.raises(ValidationError):
+        valid_form(state_code="ZZ")
+    with pytest.raises(ValidationError):
+        valid_form(state_code="IN")  # national code is not a resident's state
+
+
+def test_city_is_optional_trimmed_and_bounded() -> None:
+    assert valid_form(city="  Ahmedabad ").city == "Ahmedabad"
+    assert valid_form(city="   ").city is None
+    with pytest.raises(ValidationError):
+        valid_form(city="x" * 101)

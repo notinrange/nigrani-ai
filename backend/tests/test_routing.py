@@ -1,136 +1,129 @@
-"""M3.1 deterministic routing and destination settings tests."""
+"""Deterministic routing from authority_contacts rows."""
 
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
 
-from app.core.settings import Settings
 from app.schemas.analysis import IncidentCategory
-from app.schemas.complaint import ComplaintChannel
-from app.services.routing import ROUTE_RULES, route_complaint
+from app.services.routing import (
+    contacts_for_area,
+    list_jurisdictions,
+    parse_contacts,
+    route_complaint,
+)
+from tests.contacts_fixture import (
+    AMC_EMAIL_ID,
+    CM_PORTAL_ID,
+    CONTACT_ROWS,
+    CPCB_EMAIL_ID,
+    GJ_STATE_EMAIL_ID,
+    MCD_EMAIL_ID,
+    row,
+)
 
 
-CPCB = "complaints@cpcb.example.test"
-MCD = "https://mcd.example.test/complaint"
-CM = "https://cm.example.test/onlineComplaint"
-
-
-def make_settings(**overrides: Any) -> Settings:
-    return Settings(_env_file=None, **overrides)
-
-
-def all_channels() -> Settings:
-    return make_settings(
-        cpcb_complaint_email=CPCB,
-        mcd_official_complaint_url=MCD,
-        cm_jansunwai_complaint_url=CM,
+def decide(category: IncidentCategory, state: str | None = "DL", city: str | None = None,
+           rows: list[dict[str, Any]] | None = None):
+    contacts = parse_contacts(CONTACT_ROWS if rows is None else rows)
+    return route_complaint(
+        category=category, area_contacts=contacts_for_area(contacts, state, city), state_code=state
     )
-
-
-def test_every_category_has_an_explicit_rule() -> None:
-    assert set(ROUTE_RULES) == set(IncidentCategory)
 
 
 @pytest.mark.parametrize(
     ("category", "expected"),
     [
-        (IncidentCategory.suspected_open_waste_burning, ComplaintChannel.CPCB_EMAIL),
-        (IncidentCategory.visible_smoke_or_haze, ComplaintChannel.CPCB_EMAIL),
-        (IncidentCategory.garbage_accumulation, ComplaintChannel.MCD_GUIDED),
-        (IncidentCategory.sewage_or_stagnant_water, ComplaintChannel.CM_JANSUNWAI_GUIDED),
-        (IncidentCategory.construction_dust_or_debris, ComplaintChannel.CM_JANSUNWAI_GUIDED),
-        (IncidentCategory.other, ComplaintChannel.CM_JANSUNWAI_GUIDED),
+        (IncidentCategory.garbage_accumulation, MCD_EMAIL_ID),
+        (IncidentCategory.suspected_open_waste_burning, CPCB_EMAIL_ID),
+        (IncidentCategory.visible_smoke_or_haze, CPCB_EMAIL_ID),
+        (IncidentCategory.sewage_or_stagnant_water, CM_PORTAL_ID),
+        (IncidentCategory.construction_dust_or_debris, CM_PORTAL_ID),
+        (IncidentCategory.other, CM_PORTAL_ID),
     ],
 )
-def test_configured_category_gets_deterministic_suggestion(
-    category: IncidentCategory, expected: ComplaintChannel
-) -> None:
-    decision = route_complaint(category, all_channels())
+def test_delhi_category_rules(category: IncidentCategory, expected: str) -> None:
+    decision = decide(category)
 
     assert decision.route.status == "SUGGESTED"
-    assert decision.route.recommended_channel is expected
-    assert [option.channel for option in decision.channels] == [
-        ComplaintChannel.CPCB_EMAIL,
-        ComplaintChannel.MCD_GUIDED,
-        ComplaintChannel.CM_JANSUNWAI_GUIDED,
+    assert str(decision.route.recommended_contact_id) == expected
+    assert str(decision.channels[0].contact_id) == expected
+    assert [c.recommended for c in decision.channels].count(True) == 1
+
+
+def test_unclear_category_has_no_suggestion_but_lists_options() -> None:
+    decision = decide(IncidentCategory.unclear)
+
+    assert decision.route.status == "NEEDS_MANUAL_REVIEW"
+    assert decision.route.recommended_contact_id is None
+    assert not any(c.recommended for c in decision.channels)
+    assert {str(c.contact_id) for c in decision.channels} == {MCD_EMAIL_ID, CM_PORTAL_ID, CPCB_EMAIL_ID}
+
+
+def test_only_private_channels_are_offered_for_complaints() -> None:
+    decision = decide(IncidentCategory.garbage_accumulation)
+
+    assert {c.kind for c in decision.channels} <= {"EMAIL", "PORTAL"}
+    assert all("example.test" in c.destination for c in decision.channels)
+    assert decision.channels[0].label == "Test Municipal Corporation (email)"
+
+
+def test_inactive_and_malformed_rows_are_never_offered() -> None:
+    rows = [
+        row("d0000000-0000-4000-8000-000000000001", "DL", "Bad Email", "EMAIL", "not-an-email"),
+        row("d0000000-0000-4000-8000-000000000002", "DL", "Plain HTTP", "PORTAL", "http://insecure.example.test"),
+        row("d0000000-0000-4000-8000-000000000003", "DL", "Off", "EMAIL", "off@example.test", active=False),
+        {"id": "broken"},
     ]
-    assert [option.recommended for option in decision.channels].count(True) == 1
-    assert "not a guarantee of jurisdiction" in decision.route.reason
+    decision = decide(IncidentCategory.other, rows=rows)
 
-
-def test_unclear_category_needs_manual_review_but_keeps_choices() -> None:
-    decision = route_complaint(IncidentCategory.unclear, all_channels())
-
-    assert decision.route.status == "NEEDS_MANUAL_REVIEW"
-    assert decision.route.recommended_channel is None
-    assert len(decision.channels) == 3
-    assert not any(option.recommended for option in decision.channels)
-
-
-def test_unconfigured_recommended_channel_is_never_offered() -> None:
-    settings = make_settings(mcd_official_complaint_url=MCD, cm_jansunwai_complaint_url=CM)
-
-    decision = route_complaint(IncidentCategory.suspected_open_waste_burning, settings)
-
-    assert decision.route.status == "NEEDS_MANUAL_REVIEW"
-    assert decision.route.recommended_channel is None
-    assert ComplaintChannel.CPCB_EMAIL not in {option.channel for option in decision.channels}
-    assert "not configured" in decision.route.reason
-
-
-def test_no_configured_destinations_returns_no_channels() -> None:
-    decision = route_complaint(IncidentCategory.garbage_accumulation, make_settings())
-
-    assert decision.route.status == "NEEDS_MANUAL_REVIEW"
     assert decision.channels == []
+    assert decision.route.status == "NEEDS_MANUAL_REVIEW"
+    assert "No verified authority contacts" in decision.route.reason
 
 
-def test_destinations_come_only_from_settings() -> None:
-    decision = route_complaint(IncidentCategory.garbage_accumulation, all_channels())
-    destinations = {option.channel: option.destination for option in decision.channels}
+def test_no_contact_for_category_lists_others_with_manual_review() -> None:
+    rows = [r for r in CONTACT_ROWS if r["id"] != MCD_EMAIL_ID]
+    decision = decide(IncidentCategory.garbage_accumulation, rows=rows)
 
-    assert destinations[ComplaintChannel.CPCB_EMAIL] == CPCB
-    assert destinations[ComplaintChannel.MCD_GUIDED] == MCD
-    assert destinations[ComplaintChannel.CM_JANSUNWAI_GUIDED] == CM
-    kinds = {option.channel: option.kind for option in decision.channels}
-    assert kinds[ComplaintChannel.CPCB_EMAIL] == "EMAIL"
-    assert kinds[ComplaintChannel.MCD_GUIDED] == "PORTAL"
+    assert decision.route.status == "NEEDS_MANUAL_REVIEW"
+    assert "No verified contact for this category" in decision.route.reason
+    assert decision.channels
 
 
-def test_blank_destination_values_disable_channels() -> None:
-    settings = make_settings(
-        cpcb_complaint_email="  ",
-        mcd_official_complaint_url="",
-        cm_jansunwai_complaint_url=None,
-    )
+def test_city_match_beats_state_and_other_cities_are_excluded() -> None:
+    ahmedabad = decide(IncidentCategory.garbage_accumulation, "GJ", "  AHMEDABAD ")
+    assert str(ahmedabad.route.recommended_contact_id) == AMC_EMAIL_ID
 
-    assert settings.cpcb_complaint_email is None
-    assert settings.mcd_official_complaint_url is None
-    assert settings.cm_jansunwai_complaint_url is None
+    surat = decide(IncidentCategory.garbage_accumulation, "GJ", "Surat")
+    assert str(surat.route.recommended_contact_id) == GJ_STATE_EMAIL_ID
+    assert AMC_EMAIL_ID not in {str(c.contact_id) for c in surat.channels}
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
-        "not-an-email",
-        "a@b.example, c@d.example",
-        "Name <a@b.example>",
-        "a@b.example?cc=x@y.example",
-    ],
-)
-def test_complaint_email_must_be_one_plain_address(value: str) -> None:
-    with pytest.raises(ValidationError):
-        make_settings(cpcb_complaint_email=value)
+def test_other_states_contacts_never_leak_into_a_report() -> None:
+    decision = decide(IncidentCategory.garbage_accumulation, "PB", "Ludhiana")
+
+    # Only the national contact applies; no Delhi or Gujarat rows.
+    assert {str(c.contact_id) for c in decision.channels} == {CPCB_EMAIL_ID}
+    assert decision.route.status == "NEEDS_MANUAL_REVIEW"
 
 
-def test_complaint_email_is_normalised() -> None:
-    assert make_settings(cpcb_complaint_email=" Complaints@Example.TEST ").cpcb_complaint_email == (
-        "complaints@example.test"
-    )
+def test_no_state_means_national_only() -> None:
+    decision = decide(IncidentCategory.suspected_open_waste_burning, state=None)
+
+    assert str(decision.route.recommended_contact_id) == CPCB_EMAIL_ID
+    assert {str(c.contact_id) for c in decision.channels} == {CPCB_EMAIL_ID}
 
 
-@pytest.mark.parametrize("field", ["mcd_official_complaint_url", "cm_jansunwai_complaint_url"])
-def test_portal_urls_must_be_https(field: str) -> None:
-    with pytest.raises(ValidationError, match="https"):
-        make_settings(**{field: "http://insecure.example.test/"})
+class FakeRepo:
+    def list_all_active_contacts(self) -> list[dict[str, Any]]:
+        return CONTACT_ROWS
+
+
+def test_jurisdictions_lists_only_covered_places_without_contact_values() -> None:
+    result = list_jurisdictions(FakeRepo())
+
+    assert [s.code for s in result.states] == ["DL", "GJ"]
+    assert result.states[0].name == "Delhi" and result.states[0].cities == []
+    assert result.states[1].cities == ["Ahmedabad"]
+    dumped = result.model_dump_json()
+    assert "example.test" not in dumped and "IN" not in [s.code for s in result.states]

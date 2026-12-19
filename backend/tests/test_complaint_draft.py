@@ -18,8 +18,17 @@ from app.core.settings import Settings
 from app.core.tokens import generate_report_access_token, hash_report_access_token
 from app.main import create_app
 from app.schemas.analysis import IncidentCategory
-from app.schemas.complaint import ComplaintChannel, ComplaintDraftRequest
+from app.schemas.complaint import ComplaintDraftRequest
 from app.services.complaint_draft import create_complaint_draft
+from tests.contacts_fixture import (
+    AMC_EMAIL_ID,
+    CM_PORTAL_ID,
+    CONTACT_ROWS,
+    CPCB_EMAIL_ID,
+    GJ_STATE_EMAIL_ID,
+    MCD_EMAIL_ID,
+    rows_for,
+)
 
 
 REPORT_ID = "11111111-1111-4111-8111-111111111111"
@@ -32,13 +41,7 @@ CONTACT = {
 
 
 def make_settings(**overrides: Any) -> Settings:
-    base = {
-        "cpcb_complaint_email": "complaints@cpcb.example.test",
-        "mcd_official_complaint_url": "https://mcd.example.test/complaint",
-        "cm_jansunwai_complaint_url": "https://cm.example.test/onlineComplaint",
-    }
-    base.update(overrides)
-    return Settings(_env_file=None, **base)
+    return Settings(_env_file=None, **overrides)
 
 
 def make_report(token: str, **overrides: Any) -> dict[str, object]:
@@ -50,6 +53,8 @@ def make_report(token: str, **overrides: Any) -> dict[str, object]:
         "user_description": "A large pile of garbage near the roadside has not been cleared for days.",
         "locality": "Bhalswa Dairy",
         "landmark": "Near the local market",
+        "state_code": "DL",
+        "city": None,
         "latitude": 28.76237,
         "longitude": 77.1673,
         "image_storage_key": f"{REPORT_ID}/opaque-object.png",
@@ -81,8 +86,10 @@ class FakeRepository:
         contact: dict[str, Any] | None = None,
         include_contact: bool = False,
         record_error: Exception | None = None,
+        contacts: list[dict[str, Any]] | None = None,
     ) -> None:
         self.report = report
+        self.contacts = CONTACT_ROWS if contacts is None else contacts
         self.analysis = (
             None if analysis_status is None else {"report_id": REPORT_ID, "analysis_status": analysis_status}
         )
@@ -101,18 +108,21 @@ class FakeRepository:
         self.contact_reads += 1
         return self.contact
 
+    def list_active_contacts(self, state_codes: list[str]) -> list[dict[str, Any]]:
+        return rows_for(state_codes, self.contacts)
+
     def record_complaint_draft(self, **kwargs: Any) -> None:
         if self.record_error is not None:
             raise self.record_error
         self.recorded.append(kwargs)
 
 
-def draft(token: str, repository: FakeRepository, request: ComplaintDraftRequest | None = None, **settings: Any):
+def draft(token: str, repository: FakeRepository, request: ComplaintDraftRequest | None = None):
     return create_complaint_draft(
         report_id=REPORT_ID,
         access_token=token,
         request=request or make_request(),
-        settings=make_settings(**settings),
+        settings=make_settings(),
         repository=repository,  # type: ignore[arg-type]
         now=NOW,
     )
@@ -127,8 +137,11 @@ def test_draft_is_built_from_reviewed_data_and_routed_deterministically() -> Non
     assert response.reference == "NG-2026-ABC234"
     assert response.reviewed_category is IncidentCategory.garbage_accumulation
     assert response.route.status == "SUGGESTED"
-    assert response.route.recommended_channel is ComplaintChannel.MCD_GUIDED
-    assert response.draft.subject == "Resident report NG-2026-ABC234: garbage accumulation at Bhalswa Dairy"
+    assert str(response.route.recommended_contact_id) == MCD_EMAIL_ID
+    assert response.channels[0].recommended is True
+    assert response.channels[0].destination == "mcd@example.test"
+    assert response.channels[0].kind == "EMAIL"
+    assert response.draft.subject == "Resident report NG-2026-ABC234: garbage accumulation at Bhalswa Dairy, Delhi"
     body = response.draft.body
     assert "Mixed waste is piled beside the road next to a water body." in body
     assert "has not been cleared for days" in body
@@ -215,15 +228,41 @@ def test_wrong_or_expired_token_is_denied_before_any_read() -> None:
     assert repository.contact_reads == 0 and expired.contact_reads == 0
 
 
-def test_disabled_channel_is_not_offered_and_route_needs_manual_review() -> None:
+def test_missing_or_inactive_contact_is_not_offered_and_route_needs_manual_review() -> None:
     token = generate_report_access_token()
-    repository = FakeRepository(make_report(token))
+    without_mcd = [r for r in CONTACT_ROWS if r["id"] != MCD_EMAIL_ID]
+    repository = FakeRepository(make_report(token), contacts=without_mcd)
 
-    response = draft(token, repository, mcd_official_complaint_url="")
+    response = draft(token, repository)
 
     assert response.route.status == "NEEDS_MANUAL_REVIEW"
-    assert response.route.recommended_channel is None
-    assert ComplaintChannel.MCD_GUIDED not in {option.channel for option in response.channels}
+    assert response.route.recommended_contact_id is None
+    offered = {str(option.contact_id) for option in response.channels}
+    assert MCD_EMAIL_ID not in offered
+    assert CM_PORTAL_ID in offered and CPCB_EMAIL_ID in offered
+    assert "inactive@example.test" not in {option.destination for option in response.channels}
+
+
+def test_report_without_state_only_gets_national_contacts() -> None:
+    token = generate_report_access_token()
+    repository = FakeRepository(make_report(token, state_code=None))
+
+    response = draft(token, repository)
+
+    assert response.route.status == "NEEDS_MANUAL_REVIEW"
+    assert "No state" in response.route.reason
+    assert {str(o.contact_id) for o in response.channels} == {CPCB_EMAIL_ID}
+
+
+def test_city_contact_beats_state_contact_and_other_cities_are_excluded() -> None:
+    token = generate_report_access_token()
+    ahmedabad = draft(token, FakeRepository(make_report(token, state_code="GJ", city="ahmedabad")))
+    assert str(ahmedabad.route.recommended_contact_id) == AMC_EMAIL_ID
+    assert ahmedabad.channels[0].destination == "amc@example.test"
+
+    surat = draft(token, FakeRepository(make_report(token, state_code="GJ", city="Surat")))
+    assert str(surat.route.recommended_contact_id) == GJ_STATE_EMAIL_ID
+    assert AMC_EMAIL_ID not in {str(o.contact_id) for o in surat.channels}
 
 
 def test_records_reviewed_summary_status_and_safe_event() -> None:
@@ -241,7 +280,7 @@ def test_records_reviewed_summary_status_and_safe_event() -> None:
     assert event["metadata_safe"] == {
         "reviewed_category": "garbage_accumulation",
         "route_status": "SUGGESTED",
-        "recommended_channel": "MCD_GUIDED",
+        "recommended_contact_id": MCD_EMAIL_ID,
     }
     event_text = str(event)
     for private_value in (*CONTACT.values(), "28.76237", "Bhalswa"):
@@ -317,8 +356,8 @@ def test_endpoint_returns_draft_and_route(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert response.status_code == 200
     data = response.json()
-    assert data["route"]["recommended_channel"] == "CPCB_EMAIL"
-    assert data["channels"][0]["destination"] == "complaints@cpcb.example.test"
+    assert data["route"]["recommended_contact_id"] == CPCB_EMAIL_ID
+    assert data["channels"][0]["destination"] == "cpcb@example.test"
     assert "suspected open waste burning" in data["draft"]["subject"]
     assert token not in response.text
     assert "access_token_hash" not in response.text

@@ -19,13 +19,13 @@ from app.core.errors import (
 
 REPORT_DETAIL_COLUMNS = (
     "id, reference, access_token_hash, status, user_description, "
-    "locality, landmark, latitude, longitude, image_storage_key, "
+    "locality, landmark, latitude, longitude, state_code, city, image_storage_key, "
     "image_mime_type, image_size_bytes, consent_ai_processing_at, created_at"
 )
 
 # Never selects recipient, subject or body: responses only need safe status fields.
 SUBMISSION_COLUMNS = (
-    "id, report_id, channel, status, acknowledgement_reference, completed_at, created_at"
+    "id, report_id, channel, status, authority_name, acknowledgement_reference, completed_at, created_at"
 )
 
 COMPLAINT_CONTACT_COLUMNS = (
@@ -405,6 +405,39 @@ class SupabaseReportRepository:
         if not isinstance(data, list):
             raise ReportRetrievalError()
         return [row for row in data if isinstance(row, dict)]
+
+    # --- Authority contacts ------------------------------------------------------------
+
+    CONTACT_COLUMNS = (
+        "id, state_code, city, authority_name, channel_type, value, handle, categories, priority, active"
+    )
+
+    def list_active_contacts(self, state_codes: list[str]) -> list[dict[str, Any]]:
+        try:
+            response = (
+                self._client.table("authority_contacts")
+                .select(self.CONTACT_COLUMNS)
+                .eq("active", True)
+                .in_("state_code", state_codes)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+        data = response.data
+        return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
+
+    def list_all_active_contacts(self) -> list[dict[str, Any]]:
+        try:
+            response = (
+                self._client.table("authority_contacts")
+                .select(self.CONTACT_COLUMNS)
+                .eq("active", True)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+        data = response.data
+        return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
 
     # --- M4 social drafts ------------------------------------------------------------
 

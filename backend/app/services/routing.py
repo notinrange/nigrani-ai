@@ -1,104 +1,174 @@
-"""M3.1 deterministic complaint routing.
+"""Deterministic complaint routing from the authority_contacts table.
 
-Routes come only from this rule table plus verified destinations in settings.
-Model output never supplies a recipient or URL; it only informs the category the
-resident confirms. A route is a suggestion, not a jurisdiction guarantee.
+Inputs are the report's state/city and the category the resident confirmed. The
+recipient always comes from an active, verified table row; model output never
+supplies an address, URL or handle. A route is a suggestion, not a guarantee of
+jurisdiction: the resident chooses where to send.
 """
 
 from dataclasses import dataclass
+from typing import Any, Iterable, Protocol
 
-from app.core.settings import Settings
+from pydantic import ValidationError
+
+from app.core.jurisdictions import NATIONAL_CODE, STATE_NAMES
 from app.schemas.analysis import IncidentCategory
-from app.schemas.complaint import ComplaintChannel, ComplaintChannelOption, ComplaintRoute
-
-
-# ROUTING_AND_SUBMISSION.md §6. None means there is no safe default suggestion.
-ROUTE_RULES: dict[IncidentCategory, ComplaintChannel | None] = {
-    IncidentCategory.suspected_open_waste_burning: ComplaintChannel.CPCB_EMAIL,
-    IncidentCategory.visible_smoke_or_haze: ComplaintChannel.CPCB_EMAIL,
-    IncidentCategory.garbage_accumulation: ComplaintChannel.MCD_GUIDED,
-    IncidentCategory.sewage_or_stagnant_water: ComplaintChannel.CM_JANSUNWAI_GUIDED,
-    IncidentCategory.construction_dust_or_debris: ComplaintChannel.CM_JANSUNWAI_GUIDED,
-    IncidentCategory.other: ComplaintChannel.CM_JANSUNWAI_GUIDED,
-    IncidentCategory.unclear: None,
-}
-
-CHANNEL_LABELS: dict[ComplaintChannel, str] = {
-    ComplaintChannel.CPCB_EMAIL: "CPCB complaint email",
-    ComplaintChannel.MCD_GUIDED: "MCD official portal",
-    ComplaintChannel.CM_JANSUNWAI_GUIDED: "CM Jan Sunwai portal (Delhi)",
-}
-
-# Stable display order for the resident's choices.
-CHANNEL_ORDER = (
-    ComplaintChannel.CPCB_EMAIL,
-    ComplaintChannel.MCD_GUIDED,
-    ComplaintChannel.CM_JANSUNWAI_GUIDED,
+from app.schemas.authority import (
+    AuthorityContact,
+    JurisdictionState,
+    JurisdictionsResponse,
 )
+from app.schemas.complaint import ComplaintChannelOption, ComplaintRoute
+
+
+PRIVATE_KINDS = ("EMAIL", "PORTAL")
+KIND_LABELS = {"EMAIL": "email", "PORTAL": "official portal"}
+
+
+class ContactRepository(Protocol):
+    def list_active_contacts(self, state_codes: list[str]) -> list[dict[str, Any]]: ...
 
 
 @dataclass(frozen=True)
 class RoutingDecision:
     route: ComplaintRoute
     channels: list[ComplaintChannelOption]
+    contacts: dict[str, AuthorityContact]
 
 
-def configured_destinations(settings: Settings) -> dict[ComplaintChannel, str]:
-    """Return only channels with a verified destination configured."""
+def parse_contacts(rows: Iterable[dict[str, Any]]) -> list[AuthorityContact]:
+    """Keep only valid, active rows. A malformed row is skipped, never offered."""
 
-    destinations: dict[ComplaintChannel, str] = {}
-    if settings.cpcb_complaint_email:
-        destinations[ComplaintChannel.CPCB_EMAIL] = settings.cpcb_complaint_email
-    if settings.mcd_official_complaint_url is not None:
-        destinations[ComplaintChannel.MCD_GUIDED] = str(settings.mcd_official_complaint_url)
-    if settings.cm_jansunwai_complaint_url is not None:
-        destinations[ComplaintChannel.CM_JANSUNWAI_GUIDED] = str(
-            settings.cm_jansunwai_complaint_url
-        )
-    return destinations
+    contacts: list[AuthorityContact] = []
+    for row in rows:
+        try:
+            contact = AuthorityContact.model_validate(row)
+        except ValidationError:
+            continue
+        if contact.active:
+            contacts.append(contact)
+    return contacts
 
 
-def route_complaint(category: IncidentCategory, settings: Settings) -> RoutingDecision:
-    """Pick a suggested channel for a resident-confirmed category."""
+def _specificity(contact: AuthorityContact, state_code: str | None, city: str | None) -> int:
+    """3 = city match, 2 = whole state, 1 = national, 0 = not applicable."""
 
-    destinations = configured_destinations(settings)
-    rule_channel = ROUTE_RULES[category]
-    recommended = rule_channel if rule_channel in destinations else None
+    if contact.state_code == NATIONAL_CODE:
+        return 1
+    if not state_code or contact.state_code != state_code:
+        return 0
+    if contact.city is None:
+        return 2
+    if city and contact.city.casefold() == city.strip().casefold():
+        return 3
+    return 0
+
+
+def contacts_for_area(
+    contacts: Iterable[AuthorityContact], state_code: str | None, city: str | None
+) -> list[tuple[int, AuthorityContact]]:
+    return [
+        (score, contact)
+        for contact in contacts
+        if (score := _specificity(contact, state_code, city)) > 0
+    ]
+
+
+def load_area_contacts(
+    repository: ContactRepository, state_code: str | None, city: str | None
+) -> list[tuple[int, AuthorityContact]]:
+    codes = [NATIONAL_CODE] + ([state_code] if state_code else [])
+    return contacts_for_area(parse_contacts(repository.list_active_contacts(codes)), state_code, city)
+
+
+def _option_label(contact: AuthorityContact) -> str:
+    return f"{contact.authority_name} ({KIND_LABELS[contact.channel_type]})"
+
+
+def route_complaint(
+    *,
+    category: IncidentCategory,
+    area_contacts: list[tuple[int, AuthorityContact]],
+    state_code: str | None,
+) -> RoutingDecision:
+    private = [(s, c) for s, c in area_contacts if c.channel_type in PRIVATE_KINDS]
+
+    def rank(item: tuple[int, AuthorityContact]) -> tuple[Any, ...]:
+        score, contact = item
+        return (-score, contact.priority, PRIVATE_KINDS.index(contact.channel_type), contact.authority_name)
+
+    matching = [] if category is IncidentCategory.unclear else [
+        item for item in private if item[1].handles(category)
+    ]
+    recommended = min(matching, key=rank)[1] if matching else None
 
     if recommended is not None:
         route = ComplaintRoute(
             status="SUGGESTED",
-            recommended_channel=recommended,
+            recommended_contact_id=recommended.id,
             reason=(
-                f"Suggested for this category: {CHANNEL_LABELS[recommended]}. "
+                f"Suggested for this category in your area: {_option_label(recommended)}. "
                 "This is a suggestion, not a guarantee of jurisdiction; you choose where to send."
             ),
         )
-    elif rule_channel is None:
+    elif not state_code:
         route = ComplaintRoute(
             status="NEEDS_MANUAL_REVIEW",
-            recommended_channel=None,
+            recommended_contact_id=None,
+            reason="No state was selected for this report, so no local authority can be suggested.",
+        )
+    elif category is IncidentCategory.unclear:
+        route = ComplaintRoute(
+            status="NEEDS_MANUAL_REVIEW",
+            recommended_contact_id=None,
             reason="The category is unclear, so no destination is suggested. Choose the most relevant option.",
+        )
+    elif private:
+        route = ComplaintRoute(
+            status="NEEDS_MANUAL_REVIEW",
+            recommended_contact_id=None,
+            reason="No verified contact for this category in your area yet. Choose the most relevant option below.",
         )
     else:
         route = ComplaintRoute(
             status="NEEDS_MANUAL_REVIEW",
-            recommended_channel=None,
-            reason=(
-                f"The usual destination for this category ({CHANNEL_LABELS[rule_channel]}) "
-                "is not configured yet. Choose another available option."
-            ),
+            recommended_contact_id=None,
+            reason="No verified authority contacts are available for your area yet.",
         )
 
+    ordered = sorted(private, key=lambda item: (item[1] is not recommended, *rank(item)))
     channels = [
         ComplaintChannelOption(
-            channel=channel,
-            label=CHANNEL_LABELS[channel],
-            kind="EMAIL" if channel is ComplaintChannel.CPCB_EMAIL else "PORTAL",
-            destination=destinations[channel],
-            recommended=channel is recommended,
+            contact_id=contact.id,
+            authority_name=contact.authority_name,
+            label=_option_label(contact),
+            kind=contact.channel_type,  # type: ignore[arg-type]
+            destination=contact.value,
+            recommended=contact is recommended,
         )
-        for channel in CHANNEL_ORDER
-        if channel in destinations
+        for _score, contact in ordered
     ]
-    return RoutingDecision(route=route, channels=channels)
+    return RoutingDecision(
+        route=route,
+        channels=channels,
+        contacts={str(c.id): c for _s, c in private},
+    )
+
+
+def list_jurisdictions(repository: Any) -> JurisdictionsResponse:
+    """States/cities that have at least one active contact (national rows excluded)."""
+
+    contacts = parse_contacts(repository.list_all_active_contacts())
+    by_state: dict[str, set[str]] = {}
+    for contact in contacts:
+        if contact.state_code == NATIONAL_CODE or contact.state_code not in STATE_NAMES:
+            continue
+        cities = by_state.setdefault(contact.state_code, set())
+        if contact.city:
+            cities.add(contact.city)
+    return JurisdictionsResponse(
+        states=[
+            JurisdictionState(code=code, name=STATE_NAMES[code], cities=sorted(cities, key=str.casefold))
+            for code, cities in sorted(by_state.items(), key=lambda kv: STATE_NAMES[kv[0]])
+        ]
+    )

@@ -1,8 +1,9 @@
-"""M4.1/M4.2 social draft tests: separate consent, privacy filtering, no publishing."""
+"""Social draft tests: separate consent, privacy filtering, verified tags, resident posts."""
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,6 +25,7 @@ from app.services.social_draft import (
     create_social_draft,
     scrub_public_text,
 )
+from tests.contacts_fixture import CONTACT_ROWS, MCD_X_ID, rows_for
 
 
 REPORT_ID = "11111111-1111-4111-8111-111111111111"
@@ -45,6 +47,8 @@ def make_report(token: str, **overrides: Any) -> dict[str, object]:
         "user_description": "Garbage near the road.",
         "locality": "H.No 42, Bhalswa Dairy, North West Delhi 110042",
         "landmark": "Near Sharma General Store",
+        "state_code": "DL",
+        "city": None,
         "latitude": 28.76237,
         "longitude": 77.1673,
         "image_storage_key": f"{REPORT_ID}/opaque.png",
@@ -58,8 +62,10 @@ def make_report(token: str, **overrides: Any) -> dict[str, object]:
 
 class FakeRepository:
     def __init__(self, report: dict[str, object], *, summary: str | None = SUMMARY,
-                 category: str | None = "garbage_accumulation", fail_insert: bool = False) -> None:
+                 category: str | None = "garbage_accumulation", fail_insert: bool = False,
+                 contacts: list[dict[str, Any]] | None = None) -> None:
         self.report = report
+        self.contacts = CONTACT_ROWS if contacts is None else contacts
         self.context = {"resident_description": summary, **CONTACT}
         self.category = category
         self.fail_insert = fail_insert
@@ -75,6 +81,9 @@ class FakeRepository:
 
     def get_latest_reviewed_category(self, report_id: str) -> str | None:
         return self.category
+
+    def list_active_contacts(self, state_codes: list[str]) -> list[dict[str, Any]]:
+        return rows_for(state_codes, self.contacts)
 
     def insert_submission(self, record: dict[str, Any]) -> dict[str, Any]:
         if self.fail_insert:
@@ -127,46 +136,76 @@ def test_scrub_leaves_clean_text_unchanged() -> None:
 
 def test_broad_locality_drops_parts_with_digits() -> None:
     assert broad_locality("H.No 42, Bhalswa Dairy, North West Delhi 110042", []) == "Bhalswa Dairy"
-    assert broad_locality("Flat 7B 2nd floor", []) == "Delhi"
+    assert broad_locality("Flat 7B 2nd floor", []) == "the reported area"
+    assert broad_locality("Flat 7B 2nd floor", [], fallback="") == ""
     assert broad_locality("Bhalswa, asha@example.test", []) == "Bhalswa"
 
 
 # --- Service -------------------------------------------------------------------------
 
 
-def test_x_draft_is_cautious_private_and_within_limit() -> None:
+def test_x_draft_tags_verified_handle_and_returns_share_link() -> None:
     token = generate_report_access_token()
     repo = FakeRepository(make_report(token))
 
     response = draft(token, repo, "X")
 
     assert response.status == "SOCIAL_READY"
-    assert response.channel == "CPCB_SOCIAL_X"
+    assert response.channel == "SOCIAL_X"
     assert response.character_limit == X_CHARACTER_LIMIT
     assert response.character_count == len(response.text) <= X_CHARACTER_LIMIT
-    assert response.public_locality == "Bhalswa Dairy"
-    assert "possible garbage accumulation" in response.text
-    assert "please verify" in response.text
-    assert "not a government body" in response.text
+    assert response.public_locality == "Bhalswa Dairy, Delhi"
+    assert "Possible garbage accumulation" in response.text
+    assert "@MCD_Test please check and take action." in response.text
+    assert "independent citizen tool" in response.text
+    assert [t.handle for t in response.authority_tags] == ["MCD_Test"]
+    assert response.share_url is not None
+    assert response.share_url.startswith("https://x.com/intent/tweet?text=")
+    assert unquote(response.share_url.split("text=", 1)[1]) == response.text
     assert response.image_included is False
-    assert "Not published" in response.publishing_note
+    assert "Nothing is posted automatically" in response.posting_note
+    assert "press Post yourself" in response.posting_note
     for value in PRIVATE_STRINGS:
         assert value not in response.text
 
 
-def test_facebook_draft_has_full_disclaimers() -> None:
+def test_facebook_draft_has_full_disclaimers_and_page_link_but_no_share_link() -> None:
     token = generate_report_access_token()
     repo = FakeRepository(make_report(token))
 
     response = draft(token, repo, "FACEBOOK")
 
-    assert response.channel == "CPCB_SOCIAL_FACEBOOK"
+    assert response.channel == "SOCIAL_FACEBOOK"
     assert response.character_limit is None
+    assert response.share_url is None
+    assert response.authority_tags[0].profile_url == "https://facebook.example.test/mcd"
+    assert "Test Municipal Corporation, please verify" in response.text
     assert SUMMARY in response.text
     assert "does not establish the source or cause" in response.text
     assert "not affiliated with any government authority" in response.text
     for value in PRIVATE_STRINGS:
         assert value not in response.text
+
+
+def test_instagram_draft_mentions_handle() -> None:
+    token = generate_report_access_token()
+    response = draft(token, FakeRepository(make_report(token)), "INSTAGRAM")
+
+    assert response.channel == "SOCIAL_INSTAGRAM"
+    assert "@mcd_test" in response.text
+    assert response.share_url is None
+
+
+def test_no_tag_when_no_verified_handle_for_category_or_area() -> None:
+    token = generate_report_access_token()
+    sewage = draft(token, FakeRepository(make_report(token), category="sewage_or_stagnant_water"), "X")
+    assert sewage.authority_tags == []
+    assert "Concerned authorities" in sewage.text
+    assert any("no one is tagged" in n for n in sewage.privacy_notes)
+
+    other_state = draft(token, FakeRepository(make_report(token, state_code="PB")), "X")
+    assert other_state.authority_tags == []
+    assert "@MCD_Test" not in other_state.text
 
 
 def test_long_summary_is_truncated_for_x() -> None:
@@ -221,14 +260,15 @@ def test_records_social_ready_consent_and_safe_event() -> None:
     response = draft(token, repo, "X")
 
     stored = repo.submissions[0]
-    assert stored["channel"] == "CPCB_SOCIAL_X"
+    assert stored["channel"] == "SOCIAL_X"
+    assert stored["authority_contact_id"] == MCD_X_ID
     assert stored["status"] == "SOCIAL_READY"
     assert stored["recipient_or_url"] is None
     assert stored["body"] == response.text
     assert repo.consent_marks == [NOW.isoformat()]
     event = repo.events[0]
     assert event["event_type"] == "SOCIAL_DRAFT_READY"
-    assert "Not published" in event["message_safe"]
+    assert "Nothing was posted" in event["message_safe"]
     assert response.text not in str(event)
 
 
@@ -241,7 +281,7 @@ def test_persistence_failure_is_safe() -> None:
 @pytest.mark.parametrize(
     "payload",
     [
-        {"platform": "INSTAGRAM", "consent_public_sharing": True},
+        {"platform": "WHATSAPP", "consent_public_sharing": True},
         {"platform": "X", "consent_public_sharing": "yes"},
         {"platform": "X", "consent_public_sharing": True, "text": "custom"},
         {"platform": "X", "consent_public_sharing": True, "publish": True},

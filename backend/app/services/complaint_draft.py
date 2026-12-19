@@ -15,6 +15,7 @@ from app.core.errors import (
     HumanReviewRequiredError,
     ReportRetrievalError,
 )
+from app.core.jurisdictions import state_name
 from app.core.settings import Settings
 from app.schemas.analysis import IncidentCategory
 from app.schemas.complaint import (
@@ -23,7 +24,7 @@ from app.schemas.complaint import (
     ComplaintDraftText,
 )
 from app.services.report_access import authorize_report_for_access
-from app.services.routing import route_complaint
+from app.services.routing import load_area_contacts, route_complaint
 
 
 SUBJECT_MAX_LENGTH = 200
@@ -55,6 +56,8 @@ class ComplaintRepository(Protocol):
     def get_analysis_by_report_id(self, report_id: str) -> dict[str, Any] | None: ...
 
     def get_complaint_contact(self, report_id: str) -> dict[str, Any] | None: ...
+
+    def list_active_contacts(self, state_codes: list[str]) -> list[dict[str, Any]]: ...
 
     def record_complaint_draft(
         self,
@@ -106,6 +109,11 @@ def build_draft(
 
     reference = str(report["reference"])
     locality = str(report["locality"]).strip()
+    area = ", ".join(
+        part for part in (_clean(report.get("city")), state_name(_clean(report.get("state_code")))) if part
+    )
+    if area and area.casefold() not in locality.casefold():
+        locality = f"{locality}, {area}"
     landmark = _clean(report.get("landmark"))
     observation = str(report["user_description"]).strip()
     reported_on = _parse_timestamp(report.get("created_at")).strftime("%d %B %Y")
@@ -192,7 +200,12 @@ def create_complaint_draft(
         raise ComplaintAnalysisNotReadyError()
 
     contact = repository.get_complaint_contact(report_id)
-    decision = route_complaint(request.reviewed_category, settings)
+    state_code = _clean(report.get("state_code"))
+    decision = route_complaint(
+        category=request.reviewed_category,
+        area_contacts=load_area_contacts(repository, state_code, _clean(report.get("city"))),
+        state_code=state_code,
+    )
     try:
         draft, contact_included, coordinates_included = build_draft(
             report=report, request=request, contact=contact
@@ -209,9 +222,9 @@ def create_complaint_draft(
         "metadata_safe": {
             "reviewed_category": request.reviewed_category.value,
             "route_status": decision.route.status,
-            "recommended_channel": (
-                decision.route.recommended_channel.value
-                if decision.route.recommended_channel
+            "recommended_contact_id": (
+                str(decision.route.recommended_contact_id)
+                if decision.route.recommended_contact_id
                 else None
             ),
         },

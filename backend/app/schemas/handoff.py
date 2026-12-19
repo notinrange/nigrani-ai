@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
-from app.schemas.complaint import ComplaintChannel
+from app.schemas.complaint import ComplaintKind
 
 
 HandoffStatus = Literal[
@@ -22,7 +22,7 @@ class HandoffRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    channel: ComplaintChannel
+    contact_id: UUID
     subject: Annotated[StrictStr, Field(min_length=1, max_length=200)]
     body: Annotated[StrictStr, Field(min_length=20, max_length=5000)]
     user_approved: StrictBool
@@ -32,8 +32,9 @@ class HandoffResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     submission_id: UUID
-    channel: ComplaintChannel
-    kind: Literal["EMAIL", "PORTAL"]
+    contact_id: UUID
+    authority_name: str
+    kind: ComplaintKind
     status: HandoffStatus
     destination: str
     compose_url: str | None
@@ -66,7 +67,8 @@ class SubmissionSummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     submission_id: UUID
-    channel: ComplaintChannel
+    kind: ComplaintKind
+    authority_name: str | None
     status: HandoffStatus
     self_reported: bool
     acknowledgement_reference: str | None

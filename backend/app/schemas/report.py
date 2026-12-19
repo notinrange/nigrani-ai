@@ -7,6 +7,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator, model_validator
 from typing_extensions import Literal
 
+from app.core.jurisdictions import STATE_NAMES
+
 
 def _required_text(value: str, field_name: str) -> str:
     normalized = value.strip()
@@ -25,6 +27,8 @@ class ReportCreateForm(BaseModel):
     landmark: Annotated[str | None, Field(default=None, max_length=300)] = None
     latitude: Annotated[FiniteFloat | None, Field(default=None, ge=-90, le=90)] = None
     longitude: Annotated[FiniteFloat | None, Field(default=None, ge=-180, le=180)] = None
+    state_code: Annotated[str | None, Field(default=None, max_length=10)] = None
+    city: Annotated[str | None, Field(default=None, max_length=100)] = None
     contact_name: Annotated[str | None, Field(default=None, max_length=200)] = None
     contact_email: Annotated[str | None, Field(default=None, max_length=254)] = None
     contact_phone: Annotated[str | None, Field(default=None, max_length=40)] = None
@@ -36,7 +40,17 @@ class ReportCreateForm(BaseModel):
     def validate_required_text(cls, value: str, info) -> str:
         return _required_text(value, info.field_name)
 
-    @field_validator("landmark", "contact_name", "contact_email", "contact_phone")
+    @field_validator("state_code")
+    @classmethod
+    def validate_state_code(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        code = value.strip().upper()
+        if code not in STATE_NAMES:
+            raise ValueError("state_code must be a supported Indian state or union territory code")
+        return code
+
+    @field_validator("landmark", "city", "contact_name", "contact_email", "contact_phone")
     @classmethod
     def normalize_optional_text(cls, value: str | None) -> str | None:
         if value is None:
@@ -89,6 +103,9 @@ class ReportDetailResponse(BaseModel):
     description: str
     locality: str
     landmark: str | None = None
+    state_code: str | None = None
+    state_name: str | None = None
+    city: str | None = None
     latitude: FiniteFloat | None = None
     longitude: FiniteFloat | None = None
     submitted_at: datetime

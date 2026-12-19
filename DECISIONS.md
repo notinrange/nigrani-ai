@@ -11,8 +11,8 @@ One ADK root agent backed by Gemini. Mock mode default. No multi-agent swarm.
 ### D-003 — Supabase Free for MVP database/storage
 Supabase-managed PostgreSQL and private Storage bucket in Mumbai (`ap-south-1`). RLS enabled; backend-only secret key. Owner executes SQL migration in Supabase SQL Editor. Avoid separate Render Postgres due 30-day free database expiry.
 
-### D-004 — Public social posts are draft/manual
-Nigrani AI can prepare X/Facebook copy after separate resident consent. Human operator reviews and publishes manually from official Nigrani AI account. No API posting in MVP.
+### D-004 — Public social posts are drafted by Nigrani AI and posted by the resident (revised 2026-12-19)
+Nigrani AI prepares privacy-filtered X/Facebook/Instagram text after separate public-sharing consent, tagging only verified authority handles. The resident posts it from their **own** account: X opens with text prefilled via the share intent and the resident presses Post; Facebook/Instagram allow no prefilled text, so the resident copies the text and opens the authority page. No API posting and no auto-posting. Several tabs are never opened at once. (Superseded: operator posting from the Nigrani AI account.) Owner decision 2026-12-19.
 
 ### D-005 — Complaint submission is resident-controlled
 Gmail compose and official portals open for resident manual action. No automatic SMTP or portal automation.
@@ -22,6 +22,15 @@ Cloudflare Pages + Render Free + Supabase Free for the first demo. Cloud Run is 
 
 ### D-007 — Jev/TypeSafe disabled by default
 Exact provider identity/API schema not yet verified. Do not invent.
+
+### D-008 — Authority contacts live in a database table (2026-12-19)
+Complaint emails, portals and social handles are rows in Supabase `authority_contacts` (migration 0004), not environment variables. Each row records state, optional city, authority, channel, value, handled categories, priority, `source_url`, `verified_at` and `active`. Only active rows with a verified date are offered. Every row must come from the authority's own official website; never from memory, blogs or model output. Coverage starts with Delhi; other states/cities are added as rows once verified.
+
+### D-009 — Routing by state/city and resident-confirmed category (2026-12-19)
+Reports carry optional `state_code`/`city`. Backend rules pick the recipient from table rows for that area (city > state > national) matching the resident-confirmed category. AI suggests a category only; it never chooses a recipient. Jev/TypeSafe stays out of routing (D-007).
+
+### D-010 — MCD complaints by email, not portal (2026-12-19)
+Complaints cannot be submitted on mcdonline.nic.in, so MCD is an email channel (`support-mcd@mcd.nic.in`, listed on the MCD portal). Owner to confirm the inbox accepts civic complaints; deactivate the row if not. CM Jan Sunwai stays as a Delhi guided-portal fallback.
 
 ## Open decisions / blockers
 

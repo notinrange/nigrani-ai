@@ -1,7 +1,6 @@
 """M3.1/M3.2 routing and complaint-draft schemas."""
 
 from datetime import datetime
-from enum import Enum
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -10,12 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from app.schemas.analysis import IncidentCategory
 
 
-class ComplaintChannel(str, Enum):
-    """Private complaint channels. Social channels are handled separately in M4."""
-
-    CPCB_EMAIL = "CPCB_EMAIL"
-    MCD_GUIDED = "MCD_GUIDED"
-    CM_JANSUNWAI_GUIDED = "CM_JANSUNWAI_GUIDED"
+# Private complaint kinds. Destinations come from the authority_contacts table.
+ComplaintKind = Literal["EMAIL", "PORTAL"]
 
 
 class ComplaintDraftRequest(BaseModel):
@@ -32,9 +27,10 @@ class ComplaintDraftRequest(BaseModel):
 class ComplaintChannelOption(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    channel: ComplaintChannel
+    contact_id: UUID
+    authority_name: str
     label: str
-    kind: Literal["EMAIL", "PORTAL"]
+    kind: ComplaintKind
     destination: str
     recommended: bool
 
@@ -43,7 +39,7 @@ class ComplaintRoute(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["SUGGESTED", "NEEDS_MANUAL_REVIEW"]
-    recommended_channel: ComplaintChannel | None
+    recommended_contact_id: UUID | None
     reason: str
 
 

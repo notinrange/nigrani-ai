@@ -25,7 +25,6 @@ from app.core.errors import (
     UserApprovalRequiredError,
 )
 from app.core.settings import Settings
-from app.schemas.complaint import ComplaintChannel
 from app.schemas.handoff import (
     HandoffRequest,
     HandoffResponse,
@@ -35,20 +34,21 @@ from app.schemas.handoff import (
 )
 from app.services.complaint_draft import ATTACHMENT_INSTRUCTION
 from app.services.report_access import authorize_report_for_access
-from app.services.routing import configured_destinations
+from app.services.routing import PRIVATE_KINDS, load_area_contacts
 
 
 GMAIL_COMPOSE_BASE = "https://mail.google.com/mail/?"
 
-OPENED_STATUS = {
-    ComplaintChannel.CPCB_EMAIL: "COMPOSE_OPENED",
-    ComplaintChannel.MCD_GUIDED: "PORTAL_OPENED",
-    ComplaintChannel.CM_JANSUNWAI_GUIDED: "PORTAL_OPENED",
-}
-CONFIRMED_STATUS = {
-    ComplaintChannel.CPCB_EMAIL: "USER_CONFIRMED_SENT",
-    ComplaintChannel.MCD_GUIDED: "USER_CONFIRMED_SUBMITTED",
-    ComplaintChannel.CM_JANSUNWAI_GUIDED: "USER_CONFIRMED_SUBMITTED",
+OPENED_STATUS = {"EMAIL": "COMPOSE_OPENED", "PORTAL": "PORTAL_OPENED"}
+CONFIRMED_STATUS = {"EMAIL": "USER_CONFIRMED_SENT", "PORTAL": "USER_CONFIRMED_SUBMITTED"}
+
+# Legacy channel values (before authority_contacts) map onto the generic kinds.
+CHANNEL_KIND = {
+    "EMAIL": "EMAIL",
+    "PORTAL": "PORTAL",
+    "CPCB_EMAIL": "EMAIL",
+    "MCD_GUIDED": "PORTAL",
+    "CM_JANSUNWAI_GUIDED": "PORTAL",
 }
 CONFIRMABLE = {"COMPOSE_OPENED", "PORTAL_OPENED", "USER_CONFIRMED_SENT", "USER_CONFIRMED_SUBMITTED"}
 
@@ -85,6 +85,8 @@ class HandoffRepository(Protocol):
     ) -> dict[str, Any]: ...
 
     def list_submissions(self, report_id: str) -> list[dict[str, Any]]: ...
+
+    def list_active_contacts(self, state_codes: list[str]) -> list[dict[str, Any]]: ...
 
 
 def gmail_compose_url(to: str, subject: str, body: str) -> str:
@@ -127,9 +129,11 @@ def _parse_time(value: object) -> datetime | None:
 def _summary(row: dict[str, Any]) -> SubmissionSummary:
     status = str(row["status"])
     ack = row.get("acknowledgement_reference")
+    authority = row.get("authority_name")
     return SubmissionSummary(
         submission_id=UUID(str(row["id"])),
-        channel=ComplaintChannel(str(row["channel"])),
+        kind=CHANNEL_KIND[str(row["channel"])],  # type: ignore[arg-type]
+        authority_name=authority if isinstance(authority, str) and authority else None,
         status=status,  # type: ignore[arg-type]
         self_reported=status.startswith("USER_CONFIRMED_"),
         acknowledgement_reference=ack if isinstance(ack, str) and ack else None,
@@ -155,21 +159,36 @@ def create_handoff(
     if report.get("status") != "DRAFT_READY":
         raise ComplaintDraftRequiredError()
 
-    destination = configured_destinations(settings).get(request.channel)
-    if destination is None:
+    # The destination always comes from an active table row for the report's area,
+    # never from the request.
+    state_code = report.get("state_code") if isinstance(report.get("state_code"), str) else None
+    city = report.get("city") if isinstance(report.get("city"), str) else None
+    contact = next(
+        (
+            c
+            for _score, c in load_area_contacts(repository, state_code, city)
+            if c.id == request.contact_id and c.channel_type in PRIVATE_KINDS
+        ),
+        None,
+    )
+    if contact is None:
         raise ChannelNotAvailableError()
 
-    status = OPENED_STATUS[request.channel]
+    kind = contact.channel_type
+    destination = contact.value
+    status = OPENED_STATUS[kind]
     current = now or datetime.now(timezone.utc)
     copy_text = f"{request.subject}\n\n{request.body}"
-    is_email = request.channel is ComplaintChannel.CPCB_EMAIL
+    is_email = kind == "EMAIL"
 
     try:
         row = repository.insert_submission(
             {
                 "report_id": report_id,
-                "channel": request.channel.value,
+                "channel": kind,
                 "status": status,
+                "authority_contact_id": str(contact.id),
+                "authority_name": contact.authority_name,
                 "recipient_or_url": destination,
                 "subject": request.subject,
                 "body": request.body,
@@ -181,13 +200,16 @@ def create_handoff(
             {
                 "report_id": report_id,
                 "event_type": f"HANDOFF_{status}",
-                "channel": request.channel.value,
+                "channel": kind,
                 "message_safe": (
                     "Email compose was opened for the resident. Not sent unless the resident confirms."
                     if is_email
                     else "Official portal was opened for the resident. Not submitted unless the resident confirms."
                 ),
-                "metadata_safe": {"submission_id": str(row["id"])},
+                "metadata_safe": {
+                    "submission_id": str(row["id"]),
+                    "authority_name": contact.authority_name,
+                },
             }
         )
         submission_id = UUID(str(row["id"]))
@@ -198,8 +220,9 @@ def create_handoff(
 
     return HandoffResponse(
         submission_id=submission_id,
-        channel=request.channel,
-        kind="EMAIL" if is_email else "PORTAL",
+        contact_id=contact.id,
+        authority_name=contact.authority_name,
+        kind=kind,  # type: ignore[arg-type]
         status=status,  # type: ignore[arg-type]
         destination=destination,
         compose_url=gmail_compose_url(destination, request.subject, request.body) if is_email else None,
@@ -226,15 +249,14 @@ def confirm_submission(
     row = repository.get_submission(report_id, str(request.submission_id))
     if row is None:
         raise SubmissionNotFoundError()
-    try:
-        channel = ComplaintChannel(str(row["channel"]))
-    except ValueError as exc:
-        raise SubmissionNotConfirmableError() from exc
+    kind = CHANNEL_KIND.get(str(row.get("channel")))
+    if kind is None:
+        raise SubmissionNotConfirmableError()
     if row.get("status") not in CONFIRMABLE:
         raise SubmissionNotConfirmableError()
 
     already_confirmed = str(row["status"]).startswith("USER_CONFIRMED_")
-    status = CONFIRMED_STATUS[channel]
+    status = CONFIRMED_STATUS[kind]
     existing_ack = row.get("acknowledgement_reference")
     ack = request.acknowledgement_reference or (existing_ack if isinstance(existing_ack, str) else None)
     completed_at = (
@@ -254,10 +276,10 @@ def confirm_submission(
                 {
                     "report_id": report_id,
                     "event_type": status,
-                    "channel": channel.value,
+                    "channel": kind,
                     "message_safe": (
                         "Resident reported that they sent the email (self-reported, not an official acknowledgement)."
-                        if channel is ComplaintChannel.CPCB_EMAIL
+                        if kind == "EMAIL"
                         else "Resident reported that they submitted on the portal (self-reported, not an official acknowledgement)."
                     ),
                     "metadata_safe": {"submission_id": str(request.submission_id)},
@@ -283,7 +305,7 @@ def list_submissions(
     now: datetime | None = None,
 ) -> SubmissionListResponse:
     report = _authorize(report_id, access_token, settings, repository, now)
-    private_channels = {channel.value for channel in ComplaintChannel}
+    private_channels = set(CHANNEL_KIND)
     try:
         rows = repository.list_submissions(report_id)
         summaries = [

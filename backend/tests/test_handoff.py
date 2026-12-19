@@ -21,7 +21,6 @@ from app.core.errors import (
 from app.core.settings import Settings
 from app.core.tokens import generate_report_access_token, hash_report_access_token
 from app.main import create_app
-from app.schemas.complaint import ComplaintChannel
 from app.schemas.handoff import HandoffRequest, SubmissionConfirmationRequest
 from app.services.handoff import (
     confirm_submission,
@@ -30,26 +29,28 @@ from app.services.handoff import (
     list_submissions,
     mailto_url,
 )
+from tests.contacts_fixture import (
+    AMC_EMAIL_ID,
+    CM_PORTAL_ID,
+    CONTACT_ROWS,
+    INACTIVE_ID,
+    MCD_EMAIL_ID,
+    MCD_X_ID,
+    rows_for,
+)
 
 
 REPORT_ID = "11111111-1111-4111-8111-111111111111"
 OTHER_SUBMISSION = "99999999-9999-4999-8999-999999999999"
 NOW = datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc)
-CPCB = "complaints@cpcb.example.test"
-MCD = "https://mcd.example.test/complaint"
+CPCB = "mcd@example.test"  # email destination of the fixture's Delhi email contact
 CM = "https://cm.example.test/onlineComplaint"
 SUBJECT = "Resident report NG-2026-ABC234: garbage accumulation at Bhalswa Dairy"
 BODY = "Dear Sir/Madam,\n\nMixed waste is piled beside the road & near a drain.\n\nRegards,\nA resident"
 
 
 def make_settings(**overrides: Any) -> Settings:
-    base: dict[str, Any] = {
-        "cpcb_complaint_email": CPCB,
-        "mcd_official_complaint_url": MCD,
-        "cm_jansunwai_complaint_url": CM,
-    }
-    base.update(overrides)
-    return Settings(_env_file=None, **base)
+    return Settings(_env_file=None, **overrides)
 
 
 def make_report(token: str, status: str = "DRAFT_READY") -> dict[str, object]:
@@ -60,6 +61,8 @@ def make_report(token: str, status: str = "DRAFT_READY") -> dict[str, object]:
         "status": status,
         "user_description": "Garbage pile near the roadside.",
         "locality": "Bhalswa Dairy",
+        "state_code": "DL",
+        "city": None,
         "image_storage_key": f"{REPORT_ID}/opaque.png",
         "image_mime_type": "image/png",
         "image_size_bytes": 1234,
@@ -68,8 +71,10 @@ def make_report(token: str, status: str = "DRAFT_READY") -> dict[str, object]:
 
 
 class FakeRepository:
-    def __init__(self, report: dict[str, object], *, fail_insert: bool = False) -> None:
+    def __init__(self, report: dict[str, object], *, fail_insert: bool = False,
+                 contacts: list[dict[str, Any]] | None = None) -> None:
         self.report = report
+        self.contacts = CONTACT_ROWS if contacts is None else contacts
         self.fail_insert = fail_insert
         self.submissions: dict[str, dict[str, Any]] = {}
         self.events: list[dict[str, Any]] = []
@@ -106,22 +111,25 @@ class FakeRepository:
                    completed_at=completed_at)
         return row
 
+    def list_active_contacts(self, state_codes: list[str]) -> list[dict[str, Any]]:
+        return rows_for(state_codes, self.contacts)
+
     def list_submissions(self, report_id: str) -> list[dict[str, Any]]:
         return [row for row in self.submissions.values() if row["report_id"] == report_id]
 
 
 def handoff_request(**overrides: Any) -> HandoffRequest:
     payload: dict[str, Any] = {
-        "channel": "CPCB_EMAIL", "subject": SUBJECT, "body": BODY, "user_approved": True,
+        "contact_id": MCD_EMAIL_ID, "subject": SUBJECT, "body": BODY, "user_approved": True,
     }
     payload.update(overrides)
     return HandoffRequest.model_validate(payload)
 
 
-def do_handoff(token: str, repo: FakeRepository, request: HandoffRequest | None = None, **settings: Any):
+def do_handoff(token: str, repo: FakeRepository, request: HandoffRequest | None = None):
     return create_handoff(
         report_id=REPORT_ID, access_token=token, request=request or handoff_request(),
-        settings=make_settings(**settings), repository=repo, now=NOW,  # type: ignore[arg-type]
+        settings=make_settings(), repository=repo, now=NOW,  # type: ignore[arg-type]
     )
 
 
@@ -179,7 +187,12 @@ def test_email_handoff_returns_compose_urls_and_records_opened_not_sent() -> Non
 
     stored = repo.submissions[str(response.submission_id)]
     assert stored["status"] == "COMPOSE_OPENED"
-    assert stored["recipient_or_url"] == CPCB  # from settings, never from the request
+    assert stored["recipient_or_url"] == CPCB  # from the contacts table, never from the request
+    assert stored["channel"] == "EMAIL"
+    assert stored["authority_contact_id"] == MCD_EMAIL_ID
+    assert stored["authority_name"] == "Test Municipal Corporation"
+    assert response.authority_name == "Test Municipal Corporation"
+    assert str(response.contact_id) == MCD_EMAIL_ID
     assert stored["body"] == BODY
     assert repo.consent_marks == [NOW.isoformat()]
     assert repo.events[-1]["event_type"] == "HANDOFF_COMPOSE_OPENED"
@@ -187,12 +200,12 @@ def test_email_handoff_returns_compose_urls_and_records_opened_not_sent() -> Non
     assert BODY not in str(repo.events) and CPCB not in str(repo.events)
 
 
-@pytest.mark.parametrize(("channel", "url"), [("MCD_GUIDED", MCD), ("CM_JANSUNWAI_GUIDED", CM)])
-def test_portal_handoff_returns_official_url_and_copy_text(channel: str, url: str) -> None:
+def test_portal_handoff_returns_official_url_and_copy_text() -> None:
     token = generate_report_access_token()
     repo = FakeRepository(make_report(token))
+    url = CM
 
-    response = do_handoff(token, repo, handoff_request(channel=channel))
+    response = do_handoff(token, repo, handoff_request(contact_id=CM_PORTAL_ID))
 
     assert response.status == "PORTAL_OPENED"
     assert response.kind == "PORTAL"
@@ -220,12 +233,21 @@ def test_draft_must_exist_first(status: str) -> None:
         do_handoff(token, repo)
 
 
-def test_unconfigured_channel_is_rejected() -> None:
+@pytest.mark.parametrize(
+    "contact_id",
+    [
+        INACTIVE_ID,  # inactive row
+        AMC_EMAIL_ID,  # another state's contact
+        MCD_X_ID,  # social channel, not a private complaint channel
+        "e0000000-0000-4000-8000-000000000000",  # unknown
+    ],
+)
+def test_unavailable_contact_is_rejected(contact_id: str) -> None:
     token = generate_report_access_token()
     repo = FakeRepository(make_report(token))
 
     with pytest.raises(ChannelNotAvailableError):
-        do_handoff(token, repo, cpcb_complaint_email="")
+        do_handoff(token, repo, handoff_request(contact_id=contact_id))
     assert repo.submissions == {}
 
 
@@ -248,7 +270,8 @@ def test_handoff_persistence_failure_is_safe() -> None:
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"channel": "CPCB_SOCIAL_X"},
+        {"contact_id": "not-a-uuid"},
+        {"channel": "CPCB_EMAIL"},
         {"subject": ""},
         {"body": "too short"},
         {"user_approved": "true"},
@@ -257,7 +280,7 @@ def test_handoff_persistence_failure_is_safe() -> None:
     ],
 )
 def test_handoff_request_rejects_bad_or_extra_fields(overrides: dict[str, Any]) -> None:
-    payload = {"channel": "CPCB_EMAIL", "subject": SUBJECT, "body": BODY, "user_approved": True}
+    payload = {"contact_id": MCD_EMAIL_ID, "subject": SUBJECT, "body": BODY, "user_approved": True}
     payload.update(overrides)
     with pytest.raises(Exception):
         HandoffRequest.model_validate(payload)
@@ -284,7 +307,7 @@ def test_email_confirmation_is_self_reported_sent() -> None:
 def test_portal_confirmation_with_resident_acknowledgement_number() -> None:
     token = generate_report_access_token()
     repo = FakeRepository(make_report(token))
-    sid = str(do_handoff(token, repo, handoff_request(channel="MCD_GUIDED")).submission_id)
+    sid = str(do_handoff(token, repo, handoff_request(contact_id=CM_PORTAL_ID)).submission_id)
 
     summary = do_confirm(token, repo, sid, ack="MCD/2026/12345")
 
@@ -297,7 +320,7 @@ def test_portal_confirmation_with_resident_acknowledgement_number() -> None:
 def test_reconfirming_adds_ack_without_duplicate_event_or_new_time() -> None:
     token = generate_report_access_token()
     repo = FakeRepository(make_report(token))
-    sid = str(do_handoff(token, repo, handoff_request(channel="MCD_GUIDED")).submission_id)
+    sid = str(do_handoff(token, repo, handoff_request(contact_id=CM_PORTAL_ID)).submission_id)
     do_confirm(token, repo, sid)
     event_count = len(repo.events)
 
@@ -359,7 +382,7 @@ def test_list_returns_safe_per_channel_statuses() -> None:
     token = generate_report_access_token()
     repo = FakeRepository(make_report(token))
     email = str(do_handoff(token, repo).submission_id)
-    do_handoff(token, repo, handoff_request(channel="MCD_GUIDED"))
+    do_handoff(token, repo, handoff_request(contact_id=CM_PORTAL_ID))
     do_confirm(token, repo, email)
 
     response = list_submissions(
@@ -367,10 +390,10 @@ def test_list_returns_safe_per_channel_statuses() -> None:
         now=NOW,
     )
 
-    statuses = {s.channel: s.status for s in response.submissions}
+    statuses = {(s.kind, s.authority_name): s.status for s in response.submissions}
     assert statuses == {
-        ComplaintChannel.CPCB_EMAIL: "USER_CONFIRMED_SENT",
-        ComplaintChannel.MCD_GUIDED: "PORTAL_OPENED",
+        ("EMAIL", "Test Municipal Corporation"): "USER_CONFIRMED_SENT",
+        ("PORTAL", "Test CM Portal"): "PORTAL_OPENED",
     }
     dumped = response.model_dump_json()
     assert BODY not in dumped and CPCB not in dumped and SUBJECT not in dumped
@@ -394,7 +417,7 @@ def test_http_handoff_confirm_and_list(monkeypatch: pytest.MonkeyPatch) -> None:
     base = f"/api/v1/reports/{REPORT_ID}"
 
     opened = client.post(f"{base}/handoff", headers=headers, json={
-        "channel": "CPCB_EMAIL", "subject": SUBJECT, "body": BODY, "user_approved": True})
+        "contact_id": MCD_EMAIL_ID, "subject": SUBJECT, "body": BODY, "user_approved": True})
     assert opened.status_code == 200
     data = opened.json()
     assert data["status"] == "COMPOSE_OPENED"
@@ -414,7 +437,7 @@ def test_http_handoff_confirm_and_list(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_http_error_envelopes(monkeypatch: pytest.MonkeyPatch) -> None:
     token = generate_report_access_token()
     base = f"/api/v1/reports/{REPORT_ID}"
-    good = {"channel": "CPCB_EMAIL", "subject": SUBJECT, "body": BODY, "user_approved": True}
+    good = {"contact_id": MCD_EMAIL_ID, "subject": SUBJECT, "body": BODY, "user_approved": True}
 
     client = make_client(monkeypatch, FakeRepository(make_report(token)))
     assert client.post(f"{base}/handoff", json=good).status_code == 401
@@ -435,3 +458,18 @@ def test_http_error_envelopes(monkeypatch: pytest.MonkeyPatch) -> None:
         json={"submission_id": OTHER_SUBMISSION})
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "SUBMISSION_NOT_FOUND"
+
+
+def test_legacy_channel_rows_still_list_and_confirm() -> None:
+    token = generate_report_access_token()
+    repo = FakeRepository(make_report(token))
+    legacy = "bbbbbbbb-bbbb-4bbb-8bbb-000000000099"
+    repo.submissions[legacy] = {
+        "id": legacy, "report_id": REPORT_ID, "channel": "MCD_GUIDED", "status": "PORTAL_OPENED",
+        "created_at": NOW.isoformat(), "completed_at": None, "acknowledgement_reference": None,
+    }
+
+    summary = do_confirm(token, repo, legacy)
+
+    assert summary.kind == "PORTAL" and summary.authority_name is None
+    assert summary.status == "USER_CONFIRMED_SUBMITTED"
