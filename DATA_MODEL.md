@@ -127,4 +127,11 @@ timestamp. The existing unique `incident_analyses.report_id` is used as the
 database claim that prevents duplicate concurrent provider calls. Failed
 claims are reusable for a later retry; processing claims are not overwritten.
 
+M3.2 needs no migration. The complaint-draft endpoint writes the resident-reviewed
+summary to the existing `reports.resident_description`, sets `status` to
+`DRAFT_READY`, and appends a `COMPLAINT_DRAFT_READY` row to `report_events`. The
+resident-confirmed category is kept in that event's `metadata_safe`, not in
+`reports.category`, because the M2 category values differ from the legacy
+`reports.category` check list (see `_LEGACY_INCIDENT_TYPES`); mapping would be lossy.
+
 The owner runs this SQL in Supabase SQL Editor. Codex must not claim the migration ran unless the owner confirms success or a real database connection verifies it.

@@ -104,7 +104,10 @@ describe('ReportForm Component', () => {
     );
 
     const contactAccordion = screen.getByRole('button', { name: /Contact Information/i });
+    expect(contactAccordion).toHaveAttribute('aria-expanded', 'false');
+    expect(contactAccordion).toHaveAttribute('aria-controls', 'optional-contact-fields');
     fireEvent.click(contactAccordion);
+    expect(contactAccordion).toHaveAttribute('aria-expanded', 'true');
 
     // Now contact fields are visible
     expect(screen.getByLabelText(/Your Name \(Optional\)/i)).toBeInTheDocument();
@@ -170,7 +173,10 @@ describe('ReportForm Component', () => {
     fireEvent.click(submitBtn);
 
     // Verify loading state
-    expect(screen.getByText(/Registering Incident Report.../i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Registering Incident Report\.\.\./i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/please wait/i);
 
     // Verify fetch was called with FormData to /reports
     await waitFor(() => {

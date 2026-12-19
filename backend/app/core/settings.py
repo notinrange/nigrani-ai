@@ -1,5 +1,6 @@
 """Typed application settings loaded from backend/.env or the environment."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -9,6 +10,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+# Deliberately simple: one address, no display name, no list, no query string.
+_EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
 
 class Settings(BaseSettings):
@@ -49,6 +53,40 @@ class Settings(BaseSettings):
     report_access_failure_window_seconds: PositiveInt = 60
     report_evidence_signed_url_ttl_seconds: PositiveInt = 300
     cors_origins: list[str] = Field(default_factory=list)
+
+    # M3.1 verified complaint destinations. Empty means the channel is disabled and
+    # never offered. Values must come from official sources, never from model output.
+    cpcb_complaint_email: str | None = None
+    mcd_official_complaint_url: AnyHttpUrl | None = None
+    cm_jansunwai_complaint_url: AnyHttpUrl | None = None
+
+    @field_validator(
+        "cpcb_complaint_email",
+        "mcd_official_complaint_url",
+        "cm_jansunwai_complaint_url",
+        mode="before",
+    )
+    @classmethod
+    def blank_destination_disables_channel(cls, value: object) -> object:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("cpcb_complaint_email")
+    @classmethod
+    def validate_complaint_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not _EMAIL_PATTERN.fullmatch(value):
+            raise ValueError("CPCB_COMPLAINT_EMAIL must be a single plain email address")
+        return value.lower()
+
+    @field_validator("mcd_official_complaint_url", "cm_jansunwai_complaint_url")
+    @classmethod
+    def require_https_destination(cls, value: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        if value is not None and value.scheme != "https":
+            raise ValueError("official complaint URLs must use https")
+        return value
 
     @field_validator("cors_origins", mode="before")
     @classmethod

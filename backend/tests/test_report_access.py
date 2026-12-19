@@ -333,7 +333,8 @@ def test_missing_header_is_rejected_and_throttled() -> None:
 
 def test_retrieval_route_wires_header_authorization_and_private_storage() -> None:
     token = generate_report_access_token()
-    row = make_row(token)
+    # The route uses the real clock, so the row must be inside the token TTL.
+    row = make_row(token, created_at=datetime.now(timezone.utc).isoformat())
     client = Mock()
     reports_table = Mock()
     events_table = Mock()

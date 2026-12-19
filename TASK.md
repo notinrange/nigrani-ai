@@ -1,10 +1,10 @@
 # Nigrani AI — Living Task Board / Context Handoff
 
-**Last updated:** 2026-11-08
+**Last updated:** 2026-12-19
 **Pack version:** v2 — Supabase + social draft + free deployment plan
-**Project state:** documentation complete; application code must be inspected before claiming any implementation.
+**Project state:** M0–M2 done and live-verified; M3.1-M3.6 backend done; FE-2 done; frontend FE-3 next (see §0.1). Inspect code before claiming any implementation.
 **Target:** Buildathon submission by 2026-11-13 23:59 IST.
-**Owners:** Codex = backend/Supabase/AI/integration; Antigravity = frontend/UI. Work sequentially or on separate branches; do not have both agents edit the same files concurrently.
+**Owners (since 2026-12-19):** Claude Code = project lead + backend/Supabase/AI/integration + verification of frontend work; Antigravity = frontend/UI (prompts written by Claude Code, relayed by Rahul). Codex removed from the plan; older log entries naming Codex are history. Do not have both agents edit the same files concurrently.
 
 ## 0. Context recovery (always)
 
@@ -19,6 +19,50 @@ Resume prompt:
 ```text
 Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Read the relevant skill and only supporting docs for the next incomplete task. Implement one task ID only. Do not invent provider APIs or government integrations. Run relevant tests and update TASK.md with evidence and the exact next task.
 ```
+
+## 0.1 Current Antigravity task (frontend)
+
+> Maintained by Claude Code (lead). Antigravity: when told "do the current
+> Antigravity task", implement exactly the task below. When it is finished,
+> Claude Code verifies it and replaces this section with the next task.
+
+**Rules for every Antigravity task**
+- Read `AGENTS.md`, `.agents/skills/nigrani-frontend/SKILL.md` and the docs named in the task. Inspect `frontend/` and `git diff` first.
+- Touch ONLY files under `frontend/`. Do NOT edit `TASK.md`, root docs, `backend/` or `supabase/`. Claude Code records the handoff here after verifying.
+- Use only endpoints and fields documented in `API_CONTRACT.md`. Never invent API fields.
+- Strict TypeScript, small components, no new dependencies, mobile-first (360px), labels and `aria-live` on loading/error states.
+- Never put the report access token in a URL, log or rendered text.
+- Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
+
+**Task ID: FE-3 — M3.6 frontend: handoff buttons, truthful per-channel status, self-reported confirmation**
+**Status:** READY (backend endpoints implemented and tested 2026-12-19)
+**Read also:** `API_CONTRACT.md` sections `POST /api/v1/reports/{report_id}/handoff`, `GET /api/v1/reports/{report_id}/submissions`, `POST /api/v1/reports/{report_id}/submission-confirmation`; `ROUTING_AND_SUBMISSION.md` §2–4 and §7.
+
+Builds on FE-2 (`ComplaintPreview.tsx`). Keep FE-2 behaviour and tests passing.
+
+1. **Types + API client**
+   - `frontend/src/types/handoff.ts` matching the contract exactly: `HandoffRequest {channel, subject, body, user_approved}`, `HandoffResponse` (all fields: `submission_id, channel, kind, status, destination, compose_url|null, fallback_url|null, official_url|null, copy_text, attachment_instruction, next_step, created_at`), `HandoffStatus` (`'COMPOSE_OPENED' | 'PORTAL_OPENED' | 'USER_CONFIRMED_SENT' | 'USER_CONFIRMED_SUBMITTED'`), `SubmissionConfirmationRequest {submission_id, acknowledgement_reference?}`, `SubmissionSummary`, `SubmissionListResponse`.
+   - `services/api.ts`: `createHandoff(reportId, token, body)`, `confirmSubmission(reportId, token, body)`, `listSubmissions(reportId, token)`. Token only in `X-Report-Access-Token`. Map errors: 401, 404 `REPORT_ACCESS_DENIED`, 404 `SUBMISSION_NOT_FOUND`, 409 `COMPLAINT_DRAFT_REQUIRED`, 409 `CHANNEL_NOT_AVAILABLE`, 409 `SUBMISSION_NOT_CONFIRMABLE`, 422 `USER_APPROVAL_REQUIRED`, 422 `VALIDATION_ERROR`, 503, network.
+
+2. **Approve + open handoff** (in `ComplaintPreview` or a small new `components/complaint/HandoffActions.tsx`):
+   - Checkbox "I approve this complaint text and destination" — unchecked by default. Action button disabled until a destination is selected AND approved AND subject/body are within limits (subject 1–200, body 20–5000; show counters/errors).
+   - Button label depends on the selected channel `kind`: EMAIL → "Open Gmail compose"; PORTAL → "Open official portal". Never "Send" or "Submit".
+   - On click: call `createHandoff` with the resident's *edited* subject/body and `user_approved: true`. On success open `compose_url` (email) or `official_url` (portal) with `window.open(url, '_blank', 'noopener,noreferrer')` in the same click handler. If the popup is blocked (`window.open` returns null) show the URL as a normal link the resident can tap.
+   - Email: also show a secondary link "Use my default email app instead" pointing to `fallback_url`.
+   - After success show `next_step` and `attachment_instruction` prominently, plus "Copy complaint text" (copies `copy_text`). Status text must be exactly truthful: EMAIL → "Compose opened — not sent yet"; PORTAL → "Portal opened — submit it there". Never say "sent", "submitted", "filed" or "registered" at this stage.
+   - Do not log or display the full compose URL text.
+
+3. **Self-reported confirmation** — new `components/complaint/SubmissionStatusList.tsx`:
+   - On the dashboard for an active report, call `listSubmissions` and show each submission: channel label, status badge, created time.
+   - Badge wording: `COMPOSE_OPENED` "Compose opened — not sent"; `PORTAL_OPENED` "Portal opened — not submitted"; `USER_CONFIRMED_SENT` "You reported: sent"; `USER_CONFIRMED_SUBMITTED` "You reported: submitted". Always show "Self-reported by you — not an official acknowledgement" next to confirmed items.
+   - For opened items: button "I sent it" (email) / "I submitted it" (portal) → opens a small confirm step with optional "Acknowledgement / complaint number (optional)" input (max 100; letters, digits and `. / _ # : -` and spaces; must start with a letter or digit) → `confirmSubmission`. Update the list from the response.
+   - For confirmed items: allow adding/updating the acknowledgement number via the same endpoint; label it "Number you provided".
+   - Refresh the list after a new handoff.
+   - Empty list: show nothing or a neutral "No handoffs yet".
+
+4. **Tests (Vitest + RTL):** approve-checkbox and destination gating; button label per kind; request body exactly matches the contract (edited subject/body, `user_approved: true`, no destination field); `window.open` called with compose_url / official_url and `noopener`; popup-blocked fallback link; truthful status text after opening (assert the words "sent"/"submitted" do NOT appear as completed claims); mailto fallback link for email only; list rendering of all 4 statuses with self-reported label; confirm flow with and without acknowledgement number; ack number validation; error message per code; no token in any URL.
+
+**Queued next (do not start):** FE-4 — social post draft preview with separate public-sharing consent, after Claude Code ships M4.1/M4.2.
 
 ## 1. Locked product decisions
 
@@ -41,9 +85,9 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - [ ] U0.1 Create private GitHub repo and copy this pack to repository root.
 - [ ] U0.2 Create Supabase Free project in Mumbai `ap-south-1`.
 - [ ] U0.3 Save Supabase Project URL and `sb_secret_...` key in a password manager/local `.env`; never paste into chat.
-- [ ] U0.4 Run `supabase/migrations/0001_init.sql` in Supabase SQL Editor after Codex creates it.
-- [ ] U0.5 Create private Storage bucket `incident-evidence` (JPEG/PNG/WebP, app cap 8 MB).
-- [ ] U0.6 Confirm Gemini API key and check AI Studio usage/billing. Use mock mode first.
+- [x] U0.4 Run `supabase/migrations/0001_init.sql` in Supabase SQL Editor (0001–0003 verified applied 2026-12-19).
+- [x] U0.5 Create private Storage bucket `incident-evidence` (JPEG/PNG/WebP, app cap 8 MB).
+- [x] U0.6 Confirm Gemini API key and check AI Studio usage/billing. Use mock mode first. Live Gemini analysis verified 2026-12-19; mock remains default.
 - [ ] U0.7 Provide official TypeSafe/Jev docs only if wanting to revisit integration; do not share key.
 - [ ] U0.8 Optional: create Nigrani AI X and Facebook brand accounts with 2FA; share public profile URLs only.
 
@@ -55,7 +99,7 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - [x] M0.3 Codex: Supabase client adapter + config; keep secret key backend-only.
 - [x] M0.4 Codex: SQL migration `supabase/migrations/0001_init.sql`, RLS closed, indexes and private bucket setup/instructions.
 - [x] M0.5 Antigravity: React/Vite shell, routing, mobile-first global layout.
-- [ ] M0.6 Both: verify local backend/frontend start; update API contract.
+- [x] M0.6 Both: verify local backend/frontend start; update API contract. Owner verified on Windows 2026-12-19 (see handoff log).
 
 Acceptance: frontend runs, backend health responds, Supabase migration applied and verified; no secret committed.
 
@@ -76,23 +120,23 @@ Acceptance: safe demo photo uploaded; metadata stored; no public evidence URL; o
 - [x] M2.2 Codex: strict `IncidentAnalysisResult` schema, `AnalysisProvider` abstraction, deterministic mock provider and one ADK/Gemini `IncidentAnalysisAgent`; no HTTP endpoint or persistence. The ADK output schema is a recursively sanitized dictionary while local Pydantic validation remains strict. Verified with the full backend suite.
 - [x] M2.2 verification gate Owner/Codex: owner-confirmed real Gemini smoke test succeeded with structured Pydantic output; normal tests remain mock-only.
 - [x] M2.3 Codex: authorized analysis HTTP API and persistence, including stored-consent checks, private evidence revalidation, strict result validation, bounded provider failure handling, completed-result replay and concurrent-call protection. Full backend suite verified; owner migration/live endpoint verification remains pending.
-- [x] M2.4 Antigravity: frontend AI review UI with uncertainty, correction and human confirmation.
+- [x] M2.4 Antigravity: frontend AI review UI with uncertainty, correction and human confirmation. Correction/confirmation completed in FE-2 (2026-12-19).
 
 Acceptance: schema-valid result; user can correct; no causal/health/legal claims; tests use mocks.
 
 ### M3 — Complaint, routing and handoff
-- [ ] M3.1 Codex: deterministic route rules with verified recipients from environment/config.
-- [ ] M3.2 Codex: complaint draft service from resident-reviewed data.
-- [ ] M3.3 Antigravity: complaint preview/edit screen and destination selection.
-- [ ] M3.4 Codex: Gmail compose URL + `mailto` fallback; no SMTP or Gmail OAuth.
-- [ ] M3.5 Codex: guided MCD/CM portal handoff; no automation.
-- [ ] M3.6 Both: truthful statuses; compose/portal opened != sent/submitted.
+- [x] M3.1 Claude Code: deterministic route rules with verified recipients from environment/config. Done 2026-12-19 (`services/routing.py`).
+- [x] M3.2 Claude Code: complaint draft service from resident-reviewed data. Done 2026-12-19 (`POST /reports/{id}/complaint-draft`).
+- [x] M3.3 Antigravity: complaint preview/edit screen and destination selection. FE-2, verified by Claude Code 2026-12-19.
+- [x] M3.4 Claude Code: Gmail compose URL + `mailto` fallback; no SMTP or Gmail OAuth. Done 2026-12-19 (`POST /handoff`).
+- [x] M3.5 Claude Code: guided MCD/CM portal handoff; no automation. Done 2026-12-19 (`POST /handoff` portal channels).
+- [ ] M3.6 Both: truthful statuses; compose/portal opened != sent/submitted. Backend done 2026-12-19 (`/submission-confirmation`, `/submissions`); frontend = FE-3.
 
 Acceptance: resident reviews and manually sends/submits; image attachment instructions shown.
 
 ### M4 — Social reporting draft
-- [ ] M4.1 Codex: social draft service for X and Facebook; no publishing API.
-- [ ] M4.2 Codex: require separate public-sharing consent and enforce privacy filters.
+- [ ] M4.1 Claude Code: social draft service for X and Facebook; no publishing API.
+- [ ] M4.2 Claude Code: require separate public-sharing consent and enforce privacy filters.
 - [ ] M4.3 Antigravity: exact social post preview, consent checkbox unchecked by default, copy/download actions.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
@@ -101,16 +145,16 @@ Acceptance: no public post without explicit consent and operator approval; no re
 
 ### M5 — Dashboard, tests and packaging
 - [x] M5.1 Antigravity: report detail/timeline lookup via GET /api/v1/reports/lookup/{reference}; dashboard never exposes other residents' reports.
-- [ ] M5.2 Codex: backend tests for auth token, upload, routing, consent and statuses.
+- [ ] M5.2 Claude Code: backend tests for auth token, upload, routing, consent and statuses.
 - [ ] M5.3 Both: E2E run with mock mode; inspect mobile/desktop and error states.
 - [ ] M5.4 Owner: use non-sensitive demo photo/data; capture screenshots.
-- [ ] M5.5 Owner/Codex: update README and demo walkthrough.
+- [ ] M5.5 Owner/Claude Code: update README and demo walkthrough.
 
 Acceptance: full local demo from upload to complaint and social draft; no fake outcomes.
 
 ### M6 — Deployment (only after local demo works)
 - [ ] M6.1 Owner: deploy frontend to Cloudflare Pages.
-- [ ] M6.2 Owner/Codex: deploy backend to Render Free (or Cloud Run only with approved billing).
+- [ ] M6.2 Owner/Claude Code: deploy backend to Render Free (or Cloud Run only with approved billing).
 - [ ] M6.3 Owner: add hosted secrets and exact CORS origin.
 - [ ] M6.4 Both: test deployed health, upload, private image access and handoff.
 - [ ] M6.5 Owner: verify usage dashboards and spend limits.
@@ -132,7 +176,7 @@ Acceptance: demo URLs work; no secret in frontend; no persistent Render disk ass
 | Item | State | Required next action |
 |---|---|---|
 | Supabase project | Owner-confirmed ready; backend readiness is healthy | Keep secret server-side and recheck before deployment |
-| Supabase migration | `0001_init.sql` and `0002_report_idempotency.sql` are owner-confirmed; M2.3 migration `0003_incident_analysis_m23.sql` is not yet owner-confirmed | Run `0003_incident_analysis_m23.sql` in Supabase SQL Editor and verify the new analysis columns/constraints |
+| Supabase migration | `0001`, `0002` and `0003` verified applied on 2026-12-19 (read-only column check); private bucket `incident-evidence` verified `public: false` | None |
 | Gemini API | M2.1 compatibility, M2.2 implementation, schema compatibility fix and owner-confirmed real smoke test are complete | Keep mock mode by default; enable Gemini only for deliberate bounded calls |
 | Jev/TypeSafe | API unclear | Obtain official docs; not required |
 | CPCB recipient/handles | Must re-verify before use | Store verified values in config, not code |
@@ -714,7 +758,166 @@ Blockers/assumptions:
 TASK.md updated: yes
 Next exact task: M3.1 — Codex: deterministic route rules with verified recipients from environment/config.
 
+Date/time: 2026-12-19T12:45:00+05:30
+Agent/tool: Claude Code (with owner)
+Task ID: M0.6 — local backend/frontend verification
+Files changed:
+  - TASK.md
+Implementation summary:
+  - No application code changed.
+  - Created `backend/.venv` on Windows (Python 3.13.14; earlier runs used 3.14) and installed requirements; frontend `npm install` on Node v24.
+  - Found `SUPABASE_SECRET_KEY` initially held a `sb_publishable_` key, so health showed `unavailable` (`permission denied for table reports`). Owner replaced it with the `sb_secret_` key; did NOT grant anon privileges.
+Commands run:
+  - `python -m venv .venv`; `pip install -r requirements.txt` (backend)
+  - `uvicorn app.main:app --reload --port 8000`; `npm run dev` (frontend)
+  - GET `/api/v1/health` → `status: ok`, `ready: true`, supabase `ready`
+  - Read-only scripts (no secrets printed) checking migration columns and bucket
+Verified behavior:
+  - Migrations 0001, 0002, 0003 applied; bucket `incident-evidence` private.
+  - Owner ran upload → report lookup → analysis with mock, then one live `adk_gemini` (`gemini-3.5-flash-lite`) analysis: schema-valid result, cautious wording, `requires_human_review: true`, persisted. Switched back to `AI_PROVIDER=mock`.
+Blockers/assumptions:
+  - Backend/frontend automated test suites were not re-run in this session.
+  - M2.4 resident edit/confirm of AI result is not implemented in `IncidentAnalysisSection.tsx`, and API_CONTRACT has no field/endpoint for reviewed analysis; M3.2 must define it.
+  - `CPCB_*`, `MCD_*`, `CM_JANSUNWAI_*` env values are not yet read by `settings.py` (M3.1).
+TASK.md updated: yes
+Next exact task: M3.1 + M3.2 (Codex) — routing config and complaint-draft endpoint, including reviewed-analysis request fields.
+
+Date/time: 2026-12-19T07:16:13Z
+Agent/tool: Antigravity
+Task ID: FE-1 — Frontend hardening (no new API calls, no backend changes)
+Files changed:
+  - frontend/src/services/api.ts
+  - frontend/src/components/common/Alert.tsx
+  - frontend/src/components/analysis/IncidentAnalysisSection.tsx
+  - frontend/src/components/dashboard/DashboardShell.tsx
+  - frontend/src/components/dashboard/EvidencePhoto.tsx (created)
+  - frontend/src/components/dashboard/ReportDetailsCard.tsx (created)
+  - frontend/src/components/dashboard/ReportTimeline.tsx (created)
+  - frontend/src/components/dashboard/ReportLookupForm.tsx (created)
+  - frontend/src/components/report/ReportForm.tsx
+  - frontend/src/components/report/ReportSuccessCard.tsx (created)
+  - frontend/src/components/report/ReportContactFieldset.tsx (created)
+  - frontend/src/components/report/ReportConsentFieldset.tsx (created)
+  - frontend/src/tests/IncidentAnalysisSection.test.tsx
+  - frontend/src/tests/DashboardShell.test.tsx
+  - frontend/src/tests/ReportForm.test.tsx
+  - TASK.md
+Implementation summary:
+  - Updated token expiry copy from hard-coded 7 days to "Access tokens expire after a limited period (30 days by default)" / "(Access tokens expire after a limited period; 30 days by default.)" in api.ts, IncidentAnalysisSection.tsx, and ReportLookupForm.tsx (moved from DashboardShell.tsx).
+  - Updated IncidentAnalysisSection.tsx loading copy to "Reviewing the photo and your description. This can take up to 30 seconds." and renamed "Re-check" button to "Reload saved result".
+  - Split DashboardShell.tsx into EvidencePhoto.tsx, ReportDetailsCard.tsx, ReportTimeline.tsx, and ReportLookupForm.tsx (leaving DashboardShell as composer with a comment slot after IncidentAnalysisSection for future M3.3 complaint section, no placeholder UI text).
+  - Split ReportForm.tsx into ReportSuccessCard.tsx, ReportContactFieldset.tsx, and ReportConsentFieldset.tsx (leaving ReportForm as composer).
+  - Accessibility & 360px mobile pass: Alert.tsx role/aria-live semantics (alert/assertive for error & warning, status/polite for info & success), aria-busy + polite aria-live loading states, motion-reduce on analysis spinner, aria-required/aria-invalid/aria-describedby/role="alert" on form fields, fieldset/legend and aria-controls on contact & consent sections, focus management on inline remove confirmation and success screen, focus-visible rings, and responsive wrapping (min-w-0, break-words, flex-wrap).
+  - Updated tests in IncidentAnalysisSection.test.tsx, DashboardShell.test.tsx, and ReportForm.test.tsx for changed copy and accessibility attributes.
+Commands run:
+  - None succeeded (`run_command` blocked by `fork/exec /snap/antigravity-cli/29/bin/bash: permission denied`).
+  - Commands to run locally from `frontend/`: `npm run typecheck`, `npm test`, `npm run build`.
+Tests/build results:
+  - Not executed in this environment due to shell permission block; static review completed for imports, strict TS types, props, JSX, and test assertions.
+Blockers/assumptions:
+  - Local verification of typecheck, Vitest suite, Vite production build, and 360px visual rendering is still required.
+  - Newly created component files use LF line endings; original ReportForm.tsx and DashboardShell.tsx had CRLF.
+TASK.md updated: yes
+Next exact task: Run frontend typecheck/test/build locally; then M3.3 (complaint preview/edit screen and destination selection) once Codex completes M3.1 + M3.2.
+
+Date/time: 2026-12-19T12:50:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: FE-1 verification + test fixes; ownership change
+Files changed:
+  - frontend/src/tests/ReportForm.test.tsx
+  - backend/tests/test_report_access.py
+  - backend/tests/test_report_analysis.py
+  - TOOLING_GUIDE.md
+  - TASK.md
+Implementation summary:
+  - Owner removed Codex from the plan; Claude Code is lead and backend owner. Updated owners line, open task labels and TOOLING_GUIDE.md. Historical entries untouched.
+  - Verified Antigravity FE-1. One test failed: the new sr-only status text "Registering incident report, please wait." also matched the loose regex `/Registering Incident Report.../i`. Test now targets the button by role and asserts the status region. No component change.
+  - Fixed two pre-existing backend test defects (no app code change):
+    - `test_retrieval_route_wires_header_authorization_and_private_storage` used a fixed 2026-11-08 `created_at` with the real clock; it expired once 30-day TTL passed. Row now uses current time.
+    - `test_downloaded_image_is_revalidated_for_signature_and_size` had a ~1 MB parametrize id; pytest's PYTEST_CURRENT_TEST env var exceeded the Windows 32767-char limit. Added short `ids`.
+Commands run:
+  - `npm run typecheck`; `npm test`; `npm run build` (frontend)
+  - `AI_PROVIDER=mock python -m pytest -q` (backend, Windows, Python 3.13.14)
+Tests/build results:
+  - Frontend typecheck: 0 errors. Vitest: 4 files, 34/34 passed. Build: passed (JS 257.23 kB).
+  - Backend pytest: 94 passed.
+Blockers/assumptions:
+  - 360px visual check of FE-1 split components not yet done by owner.
+  - `frontend/tsconfig.tsbuildinfo` is a tracked build artifact; should be gitignored and untracked (pending owner OK).
+TASK.md updated: yes
+Next exact task: M3.1 + M3.2 (Claude Code) — routing config and complaint-draft endpoint with reviewed-analysis fields.
+
+Date/time: 2026-12-19T13:10:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: M3.1 + M3.2
+Files changed:
+  - backend/app/core/settings.py (CPCB_COMPLAINT_EMAIL, MCD_OFFICIAL_COMPLAINT_URL, CM_JANSUNWAI_COMPLAINT_URL; blank = disabled; email/https validation)
+  - backend/app/core/errors.py (ANALYSIS_NOT_READY, HUMAN_REVIEW_REQUIRED, COMPLAINT_DRAFT_PERSISTENCE_FAILED)
+  - backend/app/schemas/complaint.py (new)
+  - backend/app/services/routing.py (new)
+  - backend/app/services/complaint_draft.py (new)
+  - backend/app/repositories/reports.py (get_complaint_contact, record_complaint_draft)
+  - backend/app/api/routes/reports.py (POST /reports/{report_id}/complaint-draft)
+  - backend/tests/test_routing.py, backend/tests/test_complaint_draft.py (new)
+  - backend/.env.example, API_CONTRACT.md, ROUTING_AND_SUBMISSION.md, DATA_MODEL.md, TEST_REPORT.md, TASK.md
+Implementation summary:
+  - Deterministic rule table keyed on the resident-confirmed category; only channels with verified configured destinations are offered; unclear/unconfigured → NEEDS_MANUAL_REVIEW.
+  - Complaint draft is a template (no model call) from reviewed category/summary + stored observation/locality/landmark; contact only if opted in at report creation; coordinates only if requested.
+  - Requires token, COMPLETED analysis and human_confirmed=true. Stores reviewed summary in reports.resident_description, status DRAFT_READY, appends safe COMPLAINT_DRAFT_READY event. No migration needed.
+Commands run:
+  - `AI_PROVIDER=mock python -m pytest -q tests/test_routing.py tests/test_complaint_draft.py` → 39 passed
+  - `AI_PROVIDER=mock python -m pytest -q` → 133 passed
+  - Real-.env settings load + OpenAPI route check
+Blockers/assumptions:
+  - CPCB_COMPLAINT_EMAIL intentionally empty until owner verifies from an official CPCB source; burning/smoke reports therefore get NEEDS_MANUAL_REVIEW for now.
+  - Live endpoint call against Supabase not yet run (owner can test via /docs after a report is analyzed).
+  - Locality is free text; Delhi/NCR eligibility is not verified automatically.
+TASK.md updated: yes
+Next exact task: FE-2 (Antigravity) — M2.4 remaining review/confirm + M3.3 complaint preview/edit and destination selection. Then M3.4/M3.5 (Claude Code) handoff.
+
+Date/time: 2026-12-19T13:30:00+05:30
+Agent/tool: Antigravity (implemented) + Claude Code (verified/fixed)
+Task ID: FE-2 — M2.4 remaining + M3.3
+Files changed (Antigravity):
+  - frontend/src/types/complaint.ts (new), frontend/src/services/api.ts (createComplaintDraft)
+  - frontend/src/components/complaint/AssessmentReviewForm.tsx (new), ComplaintPreview.tsx (new)
+  - frontend/src/components/dashboard/DashboardShell.tsx, frontend/src/tests/ComplaintFlow.test.tsx (new)
+Claude Code review fixes:
+  - ComplaintPreview copy action showed "Copied" even when the clipboard write failed; now shows a failure message and never claims a copy that did not happen.
+  - "Edit review" kept the confirmation checkbox ticked; it now resets so the resident must re-confirm edited values.
+  - Copy "Changes stay in your browser session only" was inaccurate (component state only); reworded.
+  - Added/updated tests for both behaviours.
+Commands run: `npm run typecheck`; `npm test`; `npm run build` (frontend)
+Results: typecheck 0 errors; Vitest 5 files, 50/50 passed; build passed (JS 276.35 kB).
+Contract check: request/response types and error mapping match API_CONTRACT.md; no send/submit/handoff buttons; token only in header.
+Blockers/assumptions: 360px visual check by owner pending.
+
+Date/time: 2026-12-19T13:45:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: M3.4 + M3.5 + M3.6 (backend)
+Files changed:
+  - backend/app/schemas/handoff.py (new), backend/app/services/handoff.py (new)
+  - backend/app/core/errors.py, backend/app/repositories/reports.py, backend/app/api/routes/reports.py
+  - backend/tests/test_handoff.py (new)
+  - API_CONTRACT.md, TASK.md
+Implementation summary:
+  - `POST /reports/{id}/handoff`: requires token, status DRAFT_READY, user_approved=true and a configured channel. Email → Gmail compose URL + RFC 6068 mailto fallback; portals → official URL. Returns copy_text, attachment instruction and truthful next step. Stores report_submissions row (destination from settings only), sets consent_private_handoff_at once, appends HANDOFF_* event without body/recipient.
+  - `POST /reports/{id}/submission-confirmation`: resident self-report → USER_CONFIRMED_SENT / USER_CONFIRMED_SUBMITTED by channel; optional resident acknowledgement number labelled RESIDENT; re-confirm only updates the number; never sets ACKNOWLEDGED/RESOLVED.
+  - `GET /reports/{id}/submissions`: safe per-channel statuses (no recipient/subject/body).
+  - Contract fix: `*_OPENED_PENDING` → `COMPOSE_OPENED`/`PORTAL_OPENED` to match the existing DB check constraint (no migration).
+Commands run:
+  - `AI_PROVIDER=mock python -m pytest -q tests/test_handoff.py` → 33 passed (+2 after test cleanup)
+  - `AI_PROVIDER=mock python -m pytest -q` → 167 passed
+  - OpenAPI route check (5 report sub-routes present)
+Blockers/assumptions:
+  - Live Supabase insert into report_submissions not yet exercised (table/constraints exist from 0001).
+  - CPCB email still unconfigured, so only portal handoffs work live until owner verifies the address.
+TASK.md updated: yes (§0.1 now FE-3)
+Next exact task: FE-3 (Antigravity) per §0.1. Then M4.1/M4.2 (Claude Code) social drafts.
+
 ## 7. Changelog
 
+- 2026-12-19: M3.3 (FE-2), M3.4, M3.5 and M3.6 backend done; §0.1 → FE-3.
+- 2026-12-19: Codex removed; Claude Code is lead/backend. M0.6, M3.1, M3.2 done.
 - 2026-11-08 v1: initial doc pack.
 - 2026-11-08 v2: Supabase Free DB/private storage, public social draft workflow, Cloudflare Pages + Render Free demo, optional Cloud Run, owner spoon-fed setup guide and context recovery updates.

@@ -19,6 +19,16 @@ from app.core.supabase import SupabaseClientProvider
 from app.repositories.reports import SupabaseReportRepository
 from app.providers.analysis import AnalysisProvider
 from app.schemas.analysis import IncidentAnalysisResponse
+from app.schemas.complaint import ComplaintDraftRequest, ComplaintDraftResponse
+from app.services.complaint_draft import create_complaint_draft
+from app.schemas.handoff import (
+    HandoffRequest,
+    HandoffResponse,
+    SubmissionConfirmationRequest,
+    SubmissionListResponse,
+    SubmissionSummary,
+)
+from app.services.handoff import confirm_submission, create_handoff, list_submissions
 from app.schemas.report import ReportCreateForm, ReportCreateResponse
 from app.schemas.report import ReportDetailResponse
 from app.services.image_validation import validate_image_bytes
@@ -127,6 +137,123 @@ async def create_report_analysis(
             repository=repository,
             storage=storage,
             in_flight=in_flight,
+        )
+    except ReportAccessDeniedError:
+        _record_access_denial(throttle, client_key)
+        raise
+
+
+@router.post(
+    "/{report_id}/complaint-draft",
+    response_model=ComplaintDraftResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Prepare an editable complaint draft from the resident-reviewed assessment",
+)
+def create_complaint_draft_route(
+    request: Request,
+    report_id: str,
+    body: ComplaintDraftRequest,
+    access_token: Annotated[str | None, Header(alias="X-Report-Access-Token")] = None,
+    settings: Settings = Depends(get_app_settings),
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+) -> ComplaintDraftResponse:
+    token, client_key = _require_report_access_token(request, access_token, throttle)
+    repository, _storage = _private_report_dependencies(settings, supabase_provider)
+    try:
+        return create_complaint_draft(
+            report_id=report_id,
+            access_token=token,
+            request=body,
+            settings=settings,
+            repository=repository,
+        )
+    except ReportAccessDeniedError:
+        _record_access_denial(throttle, client_key)
+        raise
+
+
+@router.post(
+    "/{report_id}/handoff",
+    response_model=HandoffResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get a Gmail compose or official portal handoff for a resident-approved draft",
+)
+def create_handoff_route(
+    request: Request,
+    report_id: str,
+    body: HandoffRequest,
+    access_token: Annotated[str | None, Header(alias="X-Report-Access-Token")] = None,
+    settings: Settings = Depends(get_app_settings),
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+) -> HandoffResponse:
+    token, client_key = _require_report_access_token(request, access_token, throttle)
+    repository, _storage = _private_report_dependencies(settings, supabase_provider)
+    try:
+        return create_handoff(
+            report_id=report_id,
+            access_token=token,
+            request=body,
+            settings=settings,
+            repository=repository,
+        )
+    except ReportAccessDeniedError:
+        _record_access_denial(throttle, client_key)
+        raise
+
+
+@router.post(
+    "/{report_id}/submission-confirmation",
+    response_model=SubmissionSummary,
+    status_code=status.HTTP_200_OK,
+    summary="Record the resident's own confirmation that they sent or submitted the complaint",
+)
+def confirm_submission_route(
+    request: Request,
+    report_id: str,
+    body: SubmissionConfirmationRequest,
+    access_token: Annotated[str | None, Header(alias="X-Report-Access-Token")] = None,
+    settings: Settings = Depends(get_app_settings),
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+) -> SubmissionSummary:
+    token, client_key = _require_report_access_token(request, access_token, throttle)
+    repository, _storage = _private_report_dependencies(settings, supabase_provider)
+    try:
+        return confirm_submission(
+            report_id=report_id,
+            access_token=token,
+            request=body,
+            settings=settings,
+            repository=repository,
+        )
+    except ReportAccessDeniedError:
+        _record_access_denial(throttle, client_key)
+        raise
+
+
+@router.get(
+    "/{report_id}/submissions",
+    response_model=SubmissionListResponse,
+    summary="List this report's private handoff statuses",
+)
+def list_submissions_route(
+    request: Request,
+    report_id: str,
+    access_token: Annotated[str | None, Header(alias="X-Report-Access-Token")] = None,
+    settings: Settings = Depends(get_app_settings),
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+) -> SubmissionListResponse:
+    token, client_key = _require_report_access_token(request, access_token, throttle)
+    repository, _storage = _private_report_dependencies(settings, supabase_provider)
+    try:
+        return list_submissions(
+            report_id=report_id,
+            access_token=token,
+            settings=settings,
+            repository=repository,
         )
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)

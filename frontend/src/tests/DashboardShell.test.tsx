@@ -228,6 +228,13 @@ describe('DashboardShell Component', () => {
     expect(
       screen.getByText(/Report access denied: The access token is incorrect, expired/i)
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Access tokens expire after a limited period; 30 days by default\./i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tip: Access tokens expire after a limited period \(30 days by default\)\./i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/7 days/i)).not.toBeInTheDocument();
   });
 
   it('displays invalid reference error without making network request', async () => {
@@ -394,6 +401,7 @@ describe('DashboardShell Component', () => {
 
     // Assert loading state
     expect(screen.getByRole('button', { name: /Looking Up Report\.\.\./i })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(refInput).toBeDisabled();
     expect(tokenInput).toBeDisabled();
 

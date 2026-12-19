@@ -7,7 +7,9 @@ from supabase import Client
 from app.core.errors import (
     AnalysisClaimConflict,
     AnalysisPersistenceError,
+    ComplaintDraftPersistenceError,
     DuplicateReportError,
+    HandoffPersistenceError,
     IdempotencyKeyDatabaseConflict,
     ReportPersistenceError,
     ReportRetrievalError,
@@ -18,6 +20,15 @@ REPORT_DETAIL_COLUMNS = (
     "id, reference, access_token_hash, status, user_description, "
     "locality, landmark, latitude, longitude, image_storage_key, "
     "image_mime_type, image_size_bytes, consent_ai_processing_at, created_at"
+)
+
+# Never selects recipient, subject or body: responses only need safe status fields.
+SUBMISSION_COLUMNS = (
+    "id, report_id, channel, status, acknowledgement_reference, completed_at, created_at"
+)
+
+COMPLAINT_CONTACT_COLUMNS = (
+    "contact_name, contact_email, contact_phone, include_contact_in_complaint"
 )
 
 ANALYSIS_COLUMNS = (
@@ -265,6 +276,141 @@ class SupabaseReportRepository:
             ).eq("report_id", report_id).eq("analysis_status", "PROCESSING").execute()
         except Exception as exc:
             raise AnalysisPersistenceError() from exc
+
+    def get_complaint_contact(self, report_id: str) -> dict[str, Any] | None:
+        """Load contact fields only for the private complaint draft; never for display."""
+
+        try:
+            response = (
+                self._client.table("reports")
+                .select(COMPLAINT_CONTACT_COLUMNS)
+                .eq("id", report_id)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+
+        data = response.data
+        if not isinstance(data, list) or not data:
+            return None
+        row = data[0]
+        return row if isinstance(row, dict) else None
+
+    def record_complaint_draft(
+        self,
+        *,
+        report_id: str,
+        resident_description: str,
+        update_status: bool,
+        event: dict[str, Any],
+    ) -> None:
+        """Store the resident-reviewed summary and append a safe timeline event."""
+
+        changes: dict[str, Any] = {"resident_description": resident_description}
+        if update_status:
+            changes["status"] = "DRAFT_READY"
+        try:
+            self._client.table("reports").update(changes).eq("id", report_id).execute()
+            self._client.table("report_events").insert(event).execute()
+        except Exception as exc:
+            raise ComplaintDraftPersistenceError() from exc
+
+    # --- M3.4–M3.6 handoff records ------------------------------------------------
+
+    def insert_submission(self, record: dict[str, Any]) -> dict[str, Any]:
+        try:
+            response = (
+                self._client.table("report_submissions")
+                .insert(record)
+                .select(SUBMISSION_COLUMNS)
+                .execute()
+            )
+        except Exception as exc:
+            raise HandoffPersistenceError() from exc
+        return self._one_row(response.data, HandoffPersistenceError)
+
+    def mark_private_handoff_consent(self, report_id: str, at: str) -> None:
+        """Record the first private-handoff approval time; never overwrite it."""
+
+        try:
+            self._client.table("reports").update({"consent_private_handoff_at": at}).eq(
+                "id", report_id
+            ).is_("consent_private_handoff_at", "null").execute()
+        except Exception as exc:
+            raise HandoffPersistenceError() from exc
+
+    def insert_event(self, event: dict[str, Any]) -> None:
+        try:
+            self._client.table("report_events").insert(event).execute()
+        except Exception as exc:
+            raise HandoffPersistenceError() from exc
+
+    def get_submission(self, report_id: str, submission_id: str) -> dict[str, Any] | None:
+        try:
+            response = (
+                self._client.table("report_submissions")
+                .select(SUBMISSION_COLUMNS)
+                .eq("id", submission_id)
+                .eq("report_id", report_id)
+                .limit(1)
+                .execute()
+            )
+        except Exception as exc:
+            raise HandoffPersistenceError() from exc
+        data = response.data
+        if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+            return None
+        return data[0]
+
+    def confirm_submission(
+        self,
+        *,
+        submission_id: str,
+        status: str,
+        acknowledgement_reference: str | None,
+        completed_at: str,
+    ) -> dict[str, Any]:
+        try:
+            response = (
+                self._client.table("report_submissions")
+                .update(
+                    {
+                        "status": status,
+                        "acknowledgement_reference": acknowledgement_reference,
+                        "completed_at": completed_at,
+                    }
+                )
+                .eq("id", submission_id)
+                .select(SUBMISSION_COLUMNS)
+                .execute()
+            )
+        except Exception as exc:
+            raise HandoffPersistenceError() from exc
+        return self._one_row(response.data, HandoffPersistenceError)
+
+    def list_submissions(self, report_id: str) -> list[dict[str, Any]]:
+        try:
+            response = (
+                self._client.table("report_submissions")
+                .select(SUBMISSION_COLUMNS)
+                .eq("report_id", report_id)
+                .order("created_at", desc=False)
+                .execute()
+            )
+        except Exception as exc:
+            raise ReportRetrievalError() from exc
+        data = response.data
+        if not isinstance(data, list):
+            raise ReportRetrievalError()
+        return [row for row in data if isinstance(row, dict)]
+
+    @staticmethod
+    def _one_row(data: Any, error: type[Exception]) -> dict[str, Any]:
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict):
+            raise error()
+        return row
 
     def update_report_status(self, report_id: str, status: str) -> None:
         try:

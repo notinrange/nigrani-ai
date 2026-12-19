@@ -195,16 +195,21 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
 
       {/* STATE 1: LOADING / ANALYSING */}
       {uiState === 'loading' && (
-        <div className="py-8 px-4 text-center space-y-4 rounded-xl border border-brand-100 bg-brand-50/30 animate-pulse">
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          className="py-8 px-4 text-center space-y-4 rounded-xl border border-brand-100 bg-brand-50/30"
+        >
           <div className="w-12 h-12 mx-auto rounded-full bg-brand-100 text-brand-700 flex items-center justify-center">
-            <RefreshCw className="w-6 h-6 animate-spin text-brand-700" />
+            <RefreshCw className="w-6 h-6 animate-spin motion-reduce:animate-none text-brand-700" aria-hidden="true" />
           </div>
           <div className="space-y-1">
             <h3 className="text-sm font-semibold text-slate-900">
               Analyzing Incident Evidence with AI...
             </h3>
             <p className="text-xs text-slate-600 max-w-md mx-auto">
-              Examining photograph signatures and observation context to structure visible evidence and uncertainty bands.
+              Reviewing the photo and your description. This can take up to 30 seconds.
             </p>
           </div>
           <Button
@@ -252,7 +257,7 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
                 'Report access unauthorized or token expired. Please provide a valid report access token to view or run analysis.'}
             </p>
             <p className="text-[11px] text-rose-700">
-              Access tokens are required to verify report ownership and protect citizen evidence privacy. Tokens expire after 7 days.
+              Access tokens are required to verify report ownership and protect citizen evidence privacy. Access tokens expire after a limited period (30 days by default).
             </p>
           </div>
         </Alert>
@@ -459,17 +464,17 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
 
           {/* PROVENANCE METADATA FOOTER */}
           <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-500 font-mono">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 break-words">
               <span>Model: {analysis.model_name}</span>
-              <span>·</span>
+              <span aria-hidden="true">·</span>
               <span>Provider: {analysis.provider}</span>
-              <span>·</span>
+              <span aria-hidden="true">·</span>
               <span>Prompt: {analysis.prompt_version}</span>
-              <span>·</span>
+              <span aria-hidden="true">·</span>
               <span>Schema: {analysis.schema_version}</span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <Clock className="w-3 h-3 text-slate-400" />
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Clock className="w-3 h-3 text-slate-400" aria-hidden="true" />
               <span>
                 {new Date(analysis.created_at).toLocaleTimeString([], {
                   hour: '2-digit',
@@ -479,11 +484,11 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
               <button
                 type="button"
                 onClick={handleStartAnalysis}
-                className="ml-2 inline-flex items-center gap-1 text-brand-700 hover:text-brand-800 underline cursor-pointer"
-                title="Re-fetch or refresh assessment"
+                className="sm:ml-2 inline-flex items-center gap-1 text-brand-700 hover:text-brand-800 underline cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                title="Reload the saved analysis result"
               >
-                <RefreshCw className="w-2.5 h-2.5" />
-                <span>Re-check</span>
+                <RefreshCw className="w-2.5 h-2.5" aria-hidden="true" />
+                <span>Reload saved result</span>
               </button>
             </div>
           </div>

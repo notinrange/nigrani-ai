@@ -717,3 +717,44 @@ backend/.venv/bin/pytest backend
 ```
 
 All 34 frontend tests and 94 backend regression tests passed. Zero access tokens exposed in URLs, logs, or rendered HTML.
+
+## M3.1 / M3.2 — Routing and complaint draft (2026-12-19, Claude Code)
+
+Environment: Windows 11, Python 3.13.14, `AI_PROVIDER=mock`, mocked repository (no live Supabase writes in tests).
+
+```text
+python -m pytest -q tests/test_routing.py tests/test_complaint_draft.py
+39 passed
+python -m pytest -q
+133 passed
+```
+
+Covered:
+- Every `IncidentCategory` has an explicit rule; deterministic channel per category; `unclear` → `NEEDS_MANUAL_REVIEW`.
+- Unconfigured destination is never offered; empty config → no channels; destinations come only from settings.
+- Settings: blank disables channel; email must be one plain address (lists, display names, query strings rejected); portal URLs must be https.
+- Draft built from resident-reviewed category/summary plus stored observation; cautious wording, independence and no-cause disclaimers present.
+- Contact details only when `include_contact_in_complaint=true`; coordinates only when requested and stored.
+- `human_confirmed=false` → `HUMAN_REVIEW_REQUIRED` before contact data is read; missing/processing/failed analysis → `ANALYSIS_NOT_READY`.
+- Wrong/expired token denied before any contact read; `CLOSED` status not regressed; persistence failure → safe 503.
+- Timeline event carries category/route only (no contact, coordinates or locality).
+- HTTP: 200 shape, 401/404/409/422 envelopes, no token/hash/storage key in response, unknown request fields rejected.
+
+Live check: real `backend/.env` loads; configured channels = `MCD_GUIDED`, `CM_JANSUNWAI_GUIDED` (CPCB email intentionally empty until verified). Live endpoint call against Supabase not yet run.
+
+## FE-2 verification + M3.4–M3.6 backend (2026-12-19, Claude Code)
+
+Frontend (FE-2 by Antigravity, verified/fixed by Claude Code):
+```text
+npm run typecheck   -> 0 errors
+npm test            -> 5 files, 50 passed
+npm run build       -> passed
+```
+Fixes: copy action no longer claims success on clipboard failure; "Edit review" requires re-confirmation; accurate edit-persistence copy.
+
+Backend M3.4–M3.6:
+```text
+python -m pytest -q tests/test_handoff.py  -> passed
+python -m pytest -q                        -> 167 passed
+```
+Covered: Gmail compose URL encoding; mailto CRLF/percent encoding; email vs portal responses; destination only from settings; user approval, DRAFT_READY and configured-channel gates; safe persistence failure; strict request schema (no destination/recipient fields, no social channels); self-reported confirmation per channel; resident acknowledgement number validation and labelling; re-confirm keeps first time and adds no duplicate event; cross-report submission ids rejected; ACKNOWLEDGED/RESOLVED/CANCELLED not confirmable; list response excludes recipient/subject/body; HTTP envelopes 401/404/409/422.

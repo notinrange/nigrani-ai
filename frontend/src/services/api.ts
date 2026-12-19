@@ -12,6 +12,10 @@ import {
   ReportDetailResponse,
 } from '../types/report';
 import { IncidentAnalysisResponse } from '../types/analysis';
+import {
+  ComplaintDraftRequest,
+  ComplaintDraftResponse,
+} from '../types/complaint';
 
 export class ApiError extends Error {
   code?: string;
@@ -295,7 +299,7 @@ export async function fetchReportByReference(
 
     if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
       throw new ApiError(
-        'Report access denied: The access token is incorrect, expired, or the report does not exist. (Report tokens expire after 7 days)',
+        'Report access denied: The access token is incorrect, expired, or the report does not exist. (Access tokens expire after a limited period; 30 days by default.)',
         404,
         'REPORT_ACCESS_DENIED'
       );
@@ -450,5 +454,142 @@ export async function analyzeReport(
   }
 
   const result: IncidentAnalysisResponse = await response.json();
+  return result;
+}
+
+/**
+ * Generate a deterministic complaint draft from resident-reviewed assessment data.
+ * POST /api/v1/reports/{report_id}/complaint-draft
+ * Header: X-Report-Access-Token: <access_token>
+ */
+export async function createComplaintDraft(
+  reportId: string,
+  accessToken: string,
+  body: ComplaintDraftRequest
+): Promise<ComplaintDraftResponse> {
+  const cleanId = (reportId || '').trim();
+  const cleanToken = (accessToken || '').trim();
+
+  if (!cleanId) {
+    throw new ApiError(
+      'Report ID is required to prepare a complaint draft.',
+      400,
+      'INVALID_REPORT_ID'
+    );
+  }
+
+  if (!cleanToken) {
+    throw new ApiError(
+      'A report access token is required to prepare a complaint draft. Please provide the token received upon submission.',
+      401,
+      'REPORT_ACCESS_TOKEN_REQUIRED'
+    );
+  }
+
+  const payload: ComplaintDraftRequest = {
+    reviewed_category: body.reviewed_category,
+    reviewed_summary: body.reviewed_summary.trim(),
+    human_confirmed: body.human_confirmed,
+    ...(body.include_coordinates !== undefined
+      ? { include_coordinates: body.include_coordinates }
+      : {}),
+  };
+
+  let response: Response;
+  const endpoint = buildApiUrl(`/reports/${encodeURIComponent(cleanId)}/complaint-draft`);
+
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Report-Access-Token': cleanToken,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your connection and try again.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+      throw new ApiError(
+        'Access token is required to prepare this complaint draft. Please provide the token received upon submission.',
+        401,
+        'REPORT_ACCESS_TOKEN_REQUIRED'
+      );
+    }
+
+    if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
+      throw new ApiError(
+        'Report access denied: The access token is incorrect, expired, or the report does not exist. (Access tokens expire after a limited period; 30 days by default.)',
+        404,
+        'REPORT_ACCESS_DENIED'
+      );
+    }
+
+    if (response.status === 409 || errorCode === 'ANALYSIS_NOT_READY') {
+      throw new ApiError(
+        'Complete the AI analysis before preparing a complaint draft.',
+        409,
+        'ANALYSIS_NOT_READY'
+      );
+    }
+
+    if (errorCode === 'HUMAN_REVIEW_REQUIRED') {
+      throw new ApiError(
+        'Please confirm that you have reviewed the assessment before preparing the complaint draft.',
+        422,
+        'HUMAN_REVIEW_REQUIRED'
+      );
+    }
+
+    if (response.status === 422 || errorCode === 'VALIDATION_ERROR') {
+      throw new ApiError(
+        errorMessage ||
+          'Please check the reviewed category and summary (10 to 1000 characters) and try again.',
+        422,
+        errorCode || 'VALIDATION_ERROR'
+      );
+    }
+
+    if (
+      response.status === 503 ||
+      errorCode === 'COMPLAINT_DRAFT_PERSISTENCE_FAILED' ||
+      errorCode === 'REPORT_RETRIEVAL_FAILED'
+    ) {
+      throw new ApiError(
+        errorMessage ||
+          'The complaint draft service is temporarily unavailable. Please try again later.',
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: ComplaintDraftResponse = await response.json();
   return result;
 }

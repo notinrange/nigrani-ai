@@ -346,6 +346,8 @@ def test_missing_evidence_fails_without_fabricating_result() -> None:
         b"not-an-image",
         b"\x89PNG\r\n\x1a\n" + b"x" * (1024 * 1024),
     ],
+    # Short ids: pytest stores the test id in an env var, which Windows caps at 32767 chars.
+    ids=["bad-signature", "oversized-png"],
 )
 def test_downloaded_image_is_revalidated_for_signature_and_size(contents: bytes) -> None:
     token = generate_report_access_token()

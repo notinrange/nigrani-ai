@@ -159,26 +159,182 @@ prompt, image bytes or private storage path is returned or logged.
 
 ## `POST /api/v1/reports/{report_id}/complaint-draft`
 
-Requires report token and reviewed analysis. Returns editable subject/body and allowed channel suggestions. No send action.
+Implemented in M3.1/M3.2. Requires `X-Report-Access-Token` and a `COMPLETED`
+analysis. The resident's reviewed values, not the model output, drive the draft
+and route. The draft is a deterministic template (no model call). No send action,
+no Gmail URL and no handoff record are created here.
+
+Request (JSON, unknown fields rejected):
+
+```json
+{
+  "reviewed_category": "garbage_accumulation",
+  "reviewed_summary": "Mixed waste is piled beside the road next to a water body.",
+  "human_confirmed": true,
+  "include_coordinates": false
+}
+```
+
+- `reviewed_category`: one of the `IncidentAnalysisResult.incident_category` values
+  (`garbage_accumulation`, `suspected_open_waste_burning`, `visible_smoke_or_haze`,
+  `sewage_or_stagnant_water`, `construction_dust_or_debris`, `other`, `unclear`).
+  The resident may keep or change the AI's category.
+- `reviewed_summary`: 10–1000 chars; the resident-edited factual summary.
+- `human_confirmed`: must be `true`, else `422` `HUMAN_REVIEW_REQUIRED`.
+- `include_coordinates`: optional, default `false`. Coordinates are added to the
+  private draft only when `true` and the report has stored coordinates.
+
+Response `200`:
+
+```json
+{
+  "report_id": "uuid",
+  "reference": "NG-2026-ABC234",
+  "reviewed_category": "garbage_accumulation",
+  "route": {
+    "status": "SUGGESTED",
+    "recommended_channel": "MCD_GUIDED",
+    "reason": "Suggested for this category: MCD official portal. This is a suggestion, not a guarantee of jurisdiction; you choose where to send."
+  },
+  "channels": [
+    {
+      "channel": "MCD_GUIDED",
+      "label": "MCD official portal",
+      "kind": "PORTAL",
+      "destination": "https://mcdonline.nic.in/",
+      "recommended": true
+    },
+    {
+      "channel": "CM_JANSUNWAI_GUIDED",
+      "label": "CM Jan Sunwai portal (Delhi)",
+      "kind": "PORTAL",
+      "destination": "https://cmjansunwai.delhi.gov.in/onlineComplaint",
+      "recommended": false
+    }
+  ],
+  "draft": {
+    "subject": "Resident report NG-2026-ABC234: garbage accumulation at Bhalswa Dairy",
+    "body": "Dear Sir/Madam,\n\n..."
+  },
+  "contact_included": false,
+  "coordinates_included": false,
+  "attachment_instruction": "Attach the original incident photo yourself before sending or submitting. Nigrani AI cannot attach it for you.",
+  "disclaimer": "Nigrani AI is an independent citizen reporting tool, not a government department. This draft is not sent or submitted until you send or submit it yourself.",
+  "generated_at": "2026-12-19T10:00:00Z"
+}
+```
+
+- `route.status` is `SUGGESTED` or `NEEDS_MANUAL_REVIEW`. `NEEDS_MANUAL_REVIEW`
+  has `recommended_channel: null` (category `unclear`, or the rule's channel is
+  not configured).
+- `channels` lists only channels with a verified destination configured in
+  backend settings (`CPCB_COMPLAINT_EMAIL`, `MCD_OFFICIAL_COMPLAINT_URL`,
+  `CM_JANSUNWAI_COMPLAINT_URL`); empty values disable a channel. It may be empty.
+  `kind` is `EMAIL` (destination is an email address) or `PORTAL` (https URL).
+  Destinations never come from the model or the request.
+- Contact details appear in `draft.body` only when the report was created with
+  `include_contact_in_complaint=true`; `contact_included` says whether they did.
+- The subject/body are editable by the resident; M3.4/M3.5 handoff will accept
+  the edited text.
+- Side effects: stores `reviewed_summary` in `reports.resident_description`, sets
+  report status `DRAFT_READY` (unless `CLOSED`), and appends a
+  `COMPLAINT_DRAFT_READY` event (category/route metadata only; no PII). Calling
+  again regenerates the draft and appends another event.
+
+Errors: `401` `REPORT_ACCESS_TOKEN_REQUIRED`; `404` `REPORT_ACCESS_DENIED`
+(generic, throttled); `409` `ANALYSIS_NOT_READY`; `422` `HUMAN_REVIEW_REQUIRED`;
+`422` `VALIDATION_ERROR` (bad category, summary length, non-boolean flags, unknown
+fields); `503` `COMPLAINT_DRAFT_PERSISTENCE_FAILED` / `REPORT_RETRIEVAL_FAILED`.
 
 ## `POST /api/v1/reports/{report_id}/handoff`
 
-Requires report token and explicit user approval. Request includes allowed channel and user-edited draft content. Backend validates destination from allowlist, stores submission record, returns:
+Implemented in M3.4/M3.5. Requires `X-Report-Access-Token`, report status
+`DRAFT_READY` (call complaint-draft first) and explicit approval. Nothing is
+sent by the backend: no SMTP, no Gmail OAuth, no portal automation.
+
+Request (JSON, unknown fields rejected; the destination is never accepted from the client):
+
+```json
+{
+  "channel": "CPCB_EMAIL",
+  "subject": "resident-edited subject (1–200 chars)",
+  "body": "resident-edited body (20–5000 chars)",
+  "user_approved": true
+}
+```
+
+`channel` is one of `CPCB_EMAIL`, `MCD_GUIDED`, `CM_JANSUNWAI_GUIDED`, and must be
+configured (see complaint-draft `channels`).
+
+Response `200` (email channel):
 
 ```json
 {
   "submission_id": "uuid",
   "channel": "CPCB_EMAIL",
-  "status": "COMPOSE_OPENED_PENDING",
-  "compose_url": "https://mail.google.com/mail/?view=cm&fs=1&...",
-  "fallback_url": "mailto:...",
-  "attachment_instruction": "Attach the original incident photo before sending."
+  "kind": "EMAIL",
+  "status": "COMPOSE_OPENED",
+  "destination": "verified-address@example",
+  "compose_url": "https://mail.google.com/mail/?view=cm&fs=1&to=...&su=...&body=...",
+  "fallback_url": "mailto:verified-address@example?subject=...&body=...",
+  "official_url": null,
+  "copy_text": "subject\n\nbody",
+  "attachment_instruction": "Attach the original incident photo yourself before sending or submitting. Nigrani AI cannot attach it for you.",
+  "next_step": "Your email app will open with the complaint filled in. Attach the photo, check the text and press Send yourself. It is not sent until you do.",
+  "created_at": "2026-12-19T10:00:00Z"
 }
 ```
 
-If using a compose URL, the backend must not mark email as sent. Compose URL must not contain any PII not intentionally included in the approved complaint; do not log it.
+Portal channels (`MCD_GUIDED`, `CM_JANSUNWAI_GUIDED`) return `kind: "PORTAL"`,
+`status: "PORTAL_OPENED"`, `official_url` set, `compose_url`/`fallback_url` null,
+and the same `copy_text`/`attachment_instruction`; `next_step` tells the resident
+to paste the text and complete login/OTP/submission on the portal themselves.
 
-For portal channels, return `official_url` and `copy_text`, status `PORTAL_OPENED_PENDING` after handoff. User must manually submit.
+- Status values are the stored `report_submissions.status` values
+  `COMPOSE_OPENED` / `PORTAL_OPENED` (the earlier draft names
+  `*_OPENED_PENDING` were dropped because the database check constraint does not
+  allow them). They mean "handoff issued for the resident to open", never sent or submitted.
+- The frontend should open `compose_url` (or `official_url`) in a new tab in
+  response to the resident's click, and offer `fallback_url` ("use my default
+  email app") and `copy_text`. Very long bodies may be cut by some mail clients;
+  `copy_text` is the fallback.
+- Side effects: inserts a `report_submissions` row (destination from settings,
+  resident's subject/body, `approved_at`), sets `reports.consent_private_handoff_at`
+  if not already set, appends `HANDOFF_COMPOSE_OPENED` / `HANDOFF_PORTAL_OPENED`
+  event (no body, recipient or contact). Each call creates a new handoff record.
+- Compose URLs are never logged.
+
+Errors: `401` `REPORT_ACCESS_TOKEN_REQUIRED`; `404` `REPORT_ACCESS_DENIED`;
+`409` `COMPLAINT_DRAFT_REQUIRED`; `409` `CHANNEL_NOT_AVAILABLE`; `422`
+`USER_APPROVAL_REQUIRED`; `422` `VALIDATION_ERROR`; `503` `HANDOFF_PERSISTENCE_FAILED`.
+
+## `GET /api/v1/reports/{report_id}/submissions`
+
+Implemented in M3.6. Requires `X-Report-Access-Token`. Returns this report's
+private handoff statuses only (no recipient, subject, body or contact data), so
+the UI can show per-channel status after a page reload.
+
+```json
+{
+  "report_id": "uuid",
+  "submissions": [
+    {
+      "submission_id": "uuid",
+      "channel": "MCD_GUIDED",
+      "status": "USER_CONFIRMED_SUBMITTED",
+      "self_reported": true,
+      "acknowledgement_reference": "MCD/2026/12345",
+      "acknowledgement_reference_source": "RESIDENT",
+      "created_at": "2026-12-19T10:00:00Z",
+      "confirmed_at": "2026-12-19T10:20:00Z"
+    }
+  ]
+}
+```
+
+`status` is one of `COMPOSE_OPENED`, `PORTAL_OPENED`, `USER_CONFIRMED_SENT`,
+`USER_CONFIRMED_SUBMITTED`. Ordered oldest first. Errors: `401`, `404`
+`REPORT_ACCESS_DENIED`, `503` `REPORT_RETRIEVAL_FAILED`.
 
 ## `POST /api/v1/reports/{report_id}/social-drafts`
 
@@ -190,7 +346,34 @@ There is no public publication endpoint in the MVP. An authorised Nigrani operat
 
 ## `POST /api/v1/reports/{report_id}/submission-confirmation`
 
-Requires report token. Resident may confirm they manually sent/submitted; record as self-reported, not official acknowledgement. If user enters acknowledgement number, store as user-provided and label it accordingly.
+Implemented in M3.6. Requires `X-Report-Access-Token`. The resident says they
+sent the email / submitted on the portal themselves. This is recorded as
+self-reported, never as an official acknowledgement; `ACKNOWLEDGED`/`RESOLVED`
+are never set by this endpoint.
+
+Request:
+
+```json
+{
+  "submission_id": "uuid",
+  "acknowledgement_reference": "optional, 1–100 chars, letters/digits and . / _ # : - space"
+}
+```
+
+- The backend derives the new status from the channel: `CPCB_EMAIL` →
+  `USER_CONFIRMED_SENT`; portal channels → `USER_CONFIRMED_SUBMITTED`.
+- Allowed from `COMPOSE_OPENED`/`PORTAL_OPENED`. Calling again on an already
+  confirmed submission only adds/updates `acknowledgement_reference`; the first
+  confirmation time is kept and no duplicate timeline event is added.
+- Response `200`: one `SubmissionSummary` object (same shape as an item in
+  `GET /submissions`), with `self_reported: true` and
+  `acknowledgement_reference_source: "RESIDENT"` when a number was given.
+- Appends `USER_CONFIRMED_SENT` / `USER_CONFIRMED_SUBMITTED` event labelled
+  self-reported (acknowledgement number not included in the event).
+
+Errors: `401`; `404` `REPORT_ACCESS_DENIED`; `404` `SUBMISSION_NOT_FOUND`
+(unknown id or belongs to another report); `409` `SUBMISSION_NOT_CONFIRMABLE`;
+`422` `VALIDATION_ERROR`; `503` `HANDOFF_PERSISTENCE_FAILED`.
 
 ## `GET /api/v1/reports`
 

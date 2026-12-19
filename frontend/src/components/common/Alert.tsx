@@ -55,13 +55,17 @@ export const Alert: React.FC<AlertProps> = ({
 }) => {
   const config = alertConfig[type];
 
+  const isUrgent = type === 'error' || type === 'warning';
+
   return (
     <div
-      role="alert"
+      role={isUrgent ? 'alert' : 'status'}
+      aria-live={isUrgent ? 'assertive' : 'polite'}
+      aria-atomic="true"
       className={`p-4 rounded-xl border flex items-start gap-3.5 ${config.container} ${className}`}
     >
       {config.icon}
-      <div className="flex-1 text-sm leading-relaxed">
+      <div className="flex-1 min-w-0 text-sm leading-relaxed break-words">
         {title && <h4 className={`font-semibold mb-1 ${config.titleColor}`}>{title}</h4>}
         <div className={config.bodyColor}>{children}</div>
       </div>
@@ -70,9 +74,9 @@ export const Alert: React.FC<AlertProps> = ({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss alert"
-          className="text-slate-400 hover:text-slate-600 rounded-lg p-1 transition-colors"
+          className="text-slate-400 hover:text-slate-600 rounded-lg p-1 shrink-0 transition-colors"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
     </div>

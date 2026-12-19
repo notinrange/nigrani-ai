@@ -128,10 +128,19 @@ describe('IncidentAnalysisSection Component', () => {
     const ctaButton = screen.getByRole('button', { name: /Analyse Incident with AI/i });
     fireEvent.click(ctaButton);
 
-    // Verify loading indicator is present
+    // Verify loading indicator is present with polite aria-live status
+    const statusRegion = screen.getByRole('status');
+    expect(statusRegion).toHaveAttribute('aria-live', 'polite');
+    expect(statusRegion).toHaveAttribute('aria-busy', 'true');
     expect(
       screen.getByText(/Analyzing Incident Evidence with AI\.\.\./i)
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Reviewing the photo and your description\. This can take up to 30 seconds\./i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Examining photograph signatures/i)
+    ).not.toBeInTheDocument();
 
     // Verify loading button is disabled
     const loadingBtn = screen.getByRole('button', { name: /Analyzing Incident with AI\.\.\./i });
@@ -214,6 +223,10 @@ describe('IncidentAnalysisSection Component', () => {
     // Provenance metadata
     expect(screen.getByText(/Model: gemini-2\.0-flash/i)).toBeInTheDocument();
     expect(screen.getByText(/Provider: adk_gemini/i)).toBeInTheDocument();
+
+    // Reload saved result button replaces misleading Re-check label
+    expect(screen.getByRole('button', { name: /Reload saved result/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Re-check/i })).not.toBeInTheDocument();
   });
 
   it('renders cached initial analysis immediately without calling API', () => {
@@ -296,6 +309,11 @@ describe('IncidentAnalysisSection Component', () => {
     expect(
       screen.getByText(/Report access denied: The access token is incorrect, expired, or the report does not exist\./i)
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Access tokens expire after a limited period \(30 days by default\)\./i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/7 days/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveAttribute('aria-live', 'assertive');
   });
 
   it('handles retryable service errors and provides Retry Analysis button', async () => {

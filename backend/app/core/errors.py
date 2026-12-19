@@ -237,6 +237,87 @@ class AnalysisClaimConflict(Exception):
     """Internal signal for the unique report-analysis claim race."""
 
 
+class ComplaintAnalysisNotReadyError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="ANALYSIS_NOT_READY",
+            message="A completed incident analysis is required before drafting a complaint.",
+            status_code=409,
+        )
+
+
+class HumanReviewRequiredError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="HUMAN_REVIEW_REQUIRED",
+            message="Please review and confirm the assessment before drafting a complaint.",
+            status_code=422,
+        )
+
+
+class ComplaintDraftPersistenceError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="COMPLAINT_DRAFT_PERSISTENCE_FAILED",
+            message="The complaint draft could not be recorded.",
+            status_code=503,
+        )
+
+
+class ComplaintDraftRequiredError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="COMPLAINT_DRAFT_REQUIRED",
+            message="Prepare and review a complaint draft before opening a handoff.",
+            status_code=409,
+        )
+
+
+class UserApprovalRequiredError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="USER_APPROVAL_REQUIRED",
+            message="Please approve the complaint text and destination before continuing.",
+            status_code=422,
+        )
+
+
+class ChannelNotAvailableError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="CHANNEL_NOT_AVAILABLE",
+            message="This destination is not configured.",
+            status_code=409,
+        )
+
+
+class SubmissionNotFoundError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="SUBMISSION_NOT_FOUND",
+            message="The handoff record could not be found for this report.",
+            status_code=404,
+        )
+
+
+class SubmissionNotConfirmableError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="SUBMISSION_NOT_CONFIRMABLE",
+            message="This handoff cannot be confirmed in its current state.",
+            status_code=409,
+        )
+
+
+class HandoffPersistenceError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code="HANDOFF_PERSISTENCE_FAILED",
+            message="The handoff could not be recorded.",
+            status_code=503,
+        )
+
+
 def request_id_for(request: Request) -> str:
     return getattr(request.state, "request_id", "unknown")
 

@@ -69,6 +69,24 @@ No X API, Meta Graph API or scheduled posting integration in MVP.
 
 If category/location is ambiguous, use `NEEDS_MANUAL_REVIEW`. The backend must check district/authority config and allow the resident to choose.
 
+### Implemented rule table (M3.1, `backend/app/services/routing.py`)
+
+Keyed on the resident-confirmed category:
+
+| `reviewed_category` | Suggested channel |
+|---|---|
+| `suspected_open_waste_burning`, `visible_smoke_or_haze` | `CPCB_EMAIL` |
+| `garbage_accumulation` | `MCD_GUIDED` |
+| `sewage_or_stagnant_water`, `construction_dust_or_debris`, `other` | `CM_JANSUNWAI_GUIDED` |
+| `unclear` | none → `NEEDS_MANUAL_REVIEW` |
+
+If the suggested channel's destination is not configured, the route is
+`NEEDS_MANUAL_REVIEW` and that channel is not offered. All configured channels
+are always listed so the resident can choose. Locality is free text, so Delhi/NCR
+eligibility is not verified automatically; the route is a suggestion only.
+Adding an authority (for example DPCC) requires a verified official destination,
+an update to this table and owner approval.
+
 ## 7. Required statuses
 
 Keep each channel separate. `DRAFT_READY`, `USER_APPROVED`, `COMPOSE_OPENED`, `PORTAL_OPENED`, `COPIED`, `USER_CONFIRMED_SENT`, `USER_CONFIRMED_SUBMITTED`, `SOCIAL_READY`, `MANUALLY_PUBLISHED`, `ACKNOWLEDGED`, `RESOLVED`, `CANCELLED`.
