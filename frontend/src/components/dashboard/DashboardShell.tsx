@@ -21,6 +21,7 @@ import {
 import { AssessmentReviewForm } from '../complaint/AssessmentReviewForm';
 import { ComplaintPreview } from '../complaint/ComplaintPreview';
 import { SubmissionStatusList } from '../complaint/SubmissionStatusList';
+import { SocialShareSection } from '../social/SocialShareSection';
 import { ReportDetailsCard } from './ReportDetailsCard';
 import { ReportTimeline } from './ReportTimeline';
 import { ReportLookupForm, LookupError } from './ReportLookupForm';
@@ -413,7 +414,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             refreshTrigger={submissionsRefreshKey}
           />
 
-          {/* Future slot: Social post draft preview with separate public-sharing consent (FE-4) */}
+          {/* OPTIONAL PUBLIC AWARENESS POST DRAFT (FE-4) — shown only after a complaint draft exists */}
+          {complaintDraft && (
+            <SocialShareSection
+              reportId={activeReportId}
+              accessToken={activeAccessToken}
+            />
+          )}
 
           <ReportTimeline
             events={displayEvents}

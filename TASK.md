@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-19
 **Pack version:** v2 — Supabase + social draft + free deployment plan
-**Project state:** M0–M2 done and live-verified; M3 done (BE+FE); M4.1/M4.2 backend done; frontend FE-4 next (see §0.1). Inspect code before claiming any implementation.
+**Project state:** M0–M2 done and live-verified; Full MVP flow implemented (M0-M4 code complete); owner live end-to-end test next, then FE-5 polish (see §0.1). Inspect code before claiming any implementation.
 **Target:** Buildathon submission by 2026-11-13 23:59 IST.
 **Owners (since 2026-12-19):** Claude Code = project lead + backend/Supabase/AI/integration + verification of frontend work; Antigravity = frontend/UI (prompts written by Claude Code, relayed by Rahul). Codex removed from the plan; older log entries naming Codex are history. Do not have both agents edit the same files concurrently.
 
@@ -34,29 +34,20 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Never put the report access token in a URL, log or rendered text.
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
-**Task ID: FE-4 — M4.3: social post draft preview with separate public-sharing consent**
-**Status:** READY (backend endpoint implemented and tested 2026-12-19)
-**Read also:** `API_CONTRACT.md` section `POST /api/v1/reports/{report_id}/social-drafts`; `ROUTING_AND_SUBMISSION.md` §5; `SECURITY_PRIVACY.md` "Public sharing".
+**Task ID: FE-5 — end-to-end polish from the owner's live test (M5.3)**
+**Status:** WAITING — do not start. Rahul first runs the live end-to-end checklist (below). Claude Code will then rewrite this section with the concrete fixes found.
 
-Keep FE-1..FE-3 behaviour and tests passing.
+Owner live checklist (mock AI, real Supabase, phone width ~360px and desktop):
+1. Submit a report with a safe demo photo; save reference + token.
+2. Look up the report; photo and timeline appear.
+3. Analyse; review form appears; change category/summary; confirm; prepare complaint draft.
+4. Preview: choose MCD or CM Jan Sunwai; edit text; approve; "Open official portal" opens the portal in a new tab; status says "Portal opened — submit it there".
+5. Status list shows "Portal opened — not submitted"; click "I submitted it", add a test number; label shows "Self-reported by you".
+6. Optional post: choose X, tick public consent, prepare; text has no name/phone/landmark/house number; "No photo will be posted"; "Draft ready — not published".
+7. Refresh the page and look up again; note anything that is lost or confusing.
+8. Note any layout problems at phone width (overflow, tiny text, buttons off-screen).
 
-1. **Types + API client**
-   - `frontend/src/types/social.ts` matching the contract exactly: `SocialPlatform` (`'X' | 'FACEBOOK'`), `SocialDraftRequest {platform, consent_public_sharing}`, `SocialDraftResponse` (all fields: `submission_id, platform, channel, status, text, character_count, character_limit|null, public_locality, image_included, privacy_notes, publishing_note, created_at`).
-   - `services/api.ts`: `createSocialDraft(reportId, token, body)`. Token only in header. Map errors: 401, 404 `REPORT_ACCESS_DENIED`, 409 `REVIEW_REQUIRED`, 422 `PUBLIC_SHARING_CONSENT_REQUIRED`, 422 `VALIDATION_ERROR`, 503, network. Reuse the `friendlyMessage` helper for 503.
-
-2. **New `components/social/SocialShareSection.tsx`**, shown on the dashboard only after a complaint draft exists for the active report (i.e. after FE-2's draft step). It is optional and clearly separate from the private complaint.
-   - Heading like "Optional: public awareness post". Explain in plain words: this is public; it is posted (if at all) by a Nigrani AI operator from Nigrani AI's own account; it is not a complaint to any authority; Nigrani AI is independent and not affiliated with any government authority.
-   - Explain exactly what may be shared: broad area only, the reviewed summary with personal details removed; never name, phone, email, landmark, exact location or the photo.
-   - Platform choice: X or Facebook (radio), nothing preselected.
-   - Separate checkbox, unchecked by default: "I consent to public sharing of this incident on Nigrani AI's social accounts". The "Prepare post draft" button is disabled until a platform is chosen AND this box is ticked. This consent must be visually and logically independent of the AI-consent and complaint-approval checkboxes.
-   - On success show the **exact** `text` read-only (preserve line breaks), `public_locality`, character count as `character_count / character_limit` for X (just the count for Facebook), every `privacy_notes` item, and `publishing_note` prominently.
-   - Show "No photo will be posted" (because `image_included` is false). Do not render the evidence photo in this section.
-   - Actions: "Copy post text" (truthful copied/failed feedback like FE-2) and "Prepare for the other platform" (switches platform; still requires the consent box). No "Post", "Publish", "Share now" or social-network links/buttons. Never say "posted" or "published".
-   - Status wording: "Draft ready — not published".
-
-3. **Tests (Vitest + RTL):** consent checkbox unchecked by default and gating (with platform); request body exactly `{platform, consent_public_sharing: true}`; section hidden before a complaint draft exists; exact text rendered with line breaks; X count shows `/ 280`, Facebook shows no limit; privacy notes and publishing note rendered; "No photo will be posted" shown and no `<img>` in the section; no publish/post buttons or "published" claims; copy success/failure; error message per code; no token in any URL.
-
-**Queued next (do not start):** FE-5 — end-to-end polish and M5.3 mobile/desktop QA after Claude Code's review.
+**Queued after FE-5:** deployment prep (M6) — Cloudflare Pages frontend build settings and `VITE_API_BASE_URL` handling.
 
 ## 1. Locked product decisions
 
@@ -131,7 +122,7 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 ### M4 — Social reporting draft
 - [x] M4.1 Claude Code: social draft service for X and Facebook; no publishing API.
 - [x] M4.2 Claude Code: require separate public-sharing consent and enforce privacy filters.
-- [ ] M4.3 Antigravity: exact social post preview, consent checkbox unchecked by default, copy/download actions.
+- [x] M4.3 Antigravity: exact social post preview, consent checkbox unchecked by default, copy/download actions.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
 
@@ -943,7 +934,25 @@ Blockers/assumptions:
 TASK.md updated: yes (§0.1 now FE-4)
 Next exact task: FE-4 (Antigravity) per §0.1. Then M5.2 backend test review and M5.3 end-to-end mock run.
 
+Date/time: 2026-12-19T14:50:00+05:30
+Agent/tool: Antigravity (implemented) + Claude Code (verified)
+Task ID: FE-4 — M4.3 social post draft preview
+Files changed (Antigravity):
+  - frontend/src/types/social.ts (new); frontend/src/services/api.ts (createSocialDraft)
+  - frontend/src/components/social/SocialShareSection.tsx (new); frontend/src/components/dashboard/DashboardShell.tsx
+  - frontend/src/tests/SocialShareSection.test.tsx (new)
+Claude Code review:
+  - One failing test was a test bug: the forbidden-button regex matched the required "Copy post text" button. Tightened to action-verb buttons and added a "was posted/published" text check. No component change needed.
+  - Verified: public consent unchecked by default and reset on platform change; request body exactly {platform, consent_public_sharing}; server text only; no image, no publish/post buttons, no social links; section only after a complaint draft; token only in header.
+Commands run: npm run typecheck; npm test; npm run build
+Results: typecheck 0 errors; Vitest 7 files, 81/81 passed; build passed (JS 308.92 kB).
+Known UX gap: after a page refresh the analysis/draft are not restored automatically (lookup does not return them); resident clicks Analyse again (returns the saved result, no new model call) and re-prepares the draft. To be judged in the owner live test.
+TASK.md updated: yes (section 0.1 now FE-5, waiting on owner live test)
+Next exact task: owner live end-to-end checklist in section 0.1; then FE-5 fixes and M6 deployment prep.
+
 ## 7. Changelog
+
+- 2026-12-19: FE-4 verified (M4.3); MVP flow code-complete; section 0.1 -> FE-5 (waiting on owner live test).
 
 - 2026-12-19: FE-3 verified (M3 complete); M4.1/M4.2 backend done; §0.1 → FE-4.
 - 2026-12-19: M3.3 (FE-2), M3.4, M3.5 and M3.6 backend done; §0.1 → FE-3.

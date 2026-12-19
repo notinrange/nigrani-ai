@@ -775,3 +775,10 @@ python -m pytest -q tests/test_social_draft.py -> 20 passed
 python -m pytest -q                            -> 187 passed
 ```
 Covered: separate public consent; reviewed summary/category required; scrubbing of contact values, landmark, emails, phones, links, coordinates; broad locality; X 280 limit with truncation; Facebook disclaimers; no image; SOCIAL_READY record + consent timestamp + event without post text; strict request (no client text, no publish flag); HTTP 200/401/422.
+
+## FE-4 verification (2026-12-19, Claude Code)
+```text
+npm run typecheck -> 0 errors
+npm test          -> 7 files, 81 passed (after fixing one over-broad test regex)
+npm run build     -> passed (JS 308.92 kB)
+```

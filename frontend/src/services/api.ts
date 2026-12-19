@@ -23,6 +23,10 @@ import {
   SubmissionListResponse,
   SubmissionSummary,
 } from '../types/handoff';
+import {
+  SocialDraftRequest,
+  SocialDraftResponse,
+} from '../types/social';
 
 export class ApiError extends Error {
   code?: string;
@@ -972,5 +976,143 @@ export async function confirmSubmission(
   }
 
   const result: SubmissionSummary = await response.json();
+  return result;
+}
+
+/**
+ * Prepare a draft-only public social awareness post for X or Facebook.
+ * POST /api/v1/reports/{report_id}/social-drafts
+ * Header: X-Report-Access-Token: <access_token>
+ * Never publishes anything; requires separate explicit public-sharing consent.
+ */
+export async function createSocialDraft(
+  reportId: string,
+  accessToken: string,
+  body: SocialDraftRequest
+): Promise<SocialDraftResponse> {
+  const cleanId = (reportId || '').trim();
+  const cleanToken = (accessToken || '').trim();
+
+  if (!cleanId) {
+    throw new ApiError(
+      'Report ID is required to prepare a social post draft.',
+      400,
+      'INVALID_REPORT_ID'
+    );
+  }
+
+  if (!cleanToken) {
+    throw new ApiError(
+      'A report access token is required to prepare a social post draft.',
+      401,
+      'REPORT_ACCESS_TOKEN_REQUIRED'
+    );
+  }
+
+  const payload: SocialDraftRequest = {
+    platform: body.platform,
+    consent_public_sharing: body.consent_public_sharing,
+  };
+
+  let response: Response;
+  const endpoint = buildApiUrl(`/reports/${encodeURIComponent(cleanId)}/social-drafts`);
+
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Report-Access-Token': cleanToken,
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your connection and try again.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+      throw new ApiError(
+        'Access token is required to prepare a social post draft. Please provide the token received upon submission.',
+        401,
+        'REPORT_ACCESS_TOKEN_REQUIRED'
+      );
+    }
+
+    if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
+      throw new ApiError(
+        'Report access denied: The access token is incorrect, expired, or the report does not exist. (Access tokens expire after a limited period; 30 days by default.)',
+        404,
+        'REPORT_ACCESS_DENIED'
+      );
+    }
+
+    if (errorCode === 'REVIEW_REQUIRED') {
+      throw new ApiError(
+        'Complete your assessment review and prepare a complaint draft before creating a social post draft.',
+        409,
+        'REVIEW_REQUIRED'
+      );
+    }
+
+    if (errorCode === 'PUBLIC_SHARING_CONSENT_REQUIRED') {
+      throw new ApiError(
+        'Please tick the separate public-sharing consent box before preparing a post draft.',
+        422,
+        'PUBLIC_SHARING_CONSENT_REQUIRED'
+      );
+    }
+
+    if (response.status === 422 || errorCode === 'VALIDATION_ERROR') {
+      throw new ApiError(
+        friendlyMessage(
+          errorMessage,
+          'Please choose X or Facebook and confirm public-sharing consent.'
+        ),
+        422,
+        errorCode || 'VALIDATION_ERROR'
+      );
+    }
+
+    if (
+      response.status === 503 ||
+      errorCode === 'SOCIAL_DRAFT_PERSISTENCE_FAILED' ||
+      errorCode === 'REPORT_RETRIEVAL_FAILED'
+    ) {
+      throw new ApiError(
+        friendlyMessage(
+          errorMessage,
+          'The social post draft service is temporarily unavailable. Please try again later.'
+        ),
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: SocialDraftResponse = await response.json();
   return result;
 }
