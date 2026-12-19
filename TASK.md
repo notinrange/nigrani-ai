@@ -34,27 +34,19 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Never put the report access token in a URL, log or rendered text.
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
-**Task ID: FE-7 — optional Google sign-in and "My reports"**
-**Status:** READY (backend done and tested 2026-12-19; decision D-011 in `DECISIONS.md`)
-**Read first:** `API_CONTRACT.md` sections "Optional sign-in (D-011)" and `GET /api/v1/me/reports`; `frontend/.env.example`.
-**Approved new dependency:** `@supabase/supabase-js` (latest v2). No other new dependencies.
+**Task ID: FE-8 — one-tap social sharing: auto-copy, phone share sheet, safe share card**
+**Status:** READY (FE-7 verified 2026-12-19; frontend only; no backend, no new permissions, no new dependencies)
+**Why:** Facebook and Instagram do not allow a website to prefill post text (Facebook ignores prefilled text by policy; Instagram web has no create-post link and every post needs an image). We get as close as possible to one tap.
 
-Sign-in is optional. The anonymous flow (reference + access token) must keep working exactly as today, and every existing test must still pass.
-
-1. **Auth client:** `frontend/src/services/auth.ts`
-   - Create the Supabase client from `import.meta.env.VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` with `auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }`. If either variable is empty, export `authEnabled = false` and hide all sign-in UI.
-   - Expose: `signInWithGoogle()` → `signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })`; `signOut()`; `getAccessToken()` (current session's `access_token` or null); and a small React hook/context `useAuth()` giving `{ user email, signedIn, loading }` via `onAuthStateChange`.
-   - Never use the Supabase client for database or storage calls; it is for sign-in only. Never log tokens.
-2. **Header:** "Sign in with Google" button when signed out; the user's email + "Sign out" when signed in. Short note under the button: "Optional. Signing in saves your reports to your account so you don't need the access token."
-3. **API client (`services/api.ts`):** for every backend request, if `getAccessToken()` returns a token, add `Authorization: Bearer <token>`. Keep sending `X-Report-Access-Token` whenever the page has one. Map `401 AUTH_INVALID` → "Your sign-in has expired. Please sign in again." and `503 AUTH_UNAVAILABLE` → friendly retry message. Add `getMyReports()` for `GET /api/v1/me/reports`. The bearer token goes only to our own API base URL.
-4. **Report flow while signed in:** submitting a report links it to the account automatically (bearer header). On the success screen keep showing the reference and access token (they still work), plus "Saved to your account. You can reopen it from My reports."
-5. **My reports (dashboard):** when signed in, show a "My reports" list above the lookup form (reference, locality, state, status, date). Clicking one loads `GET /api/v1/reports/{report_id}` with the bearer only and opens the normal dashboard flow. The analysis, complaint draft, handoff, status list and social sections must work with **no access token** when signed in: replace the "access token is required" guards with "access token OR signed in". Empty list → "No reports yet."
-6. **Sign-out:** clears the in-memory report session for reports opened via My reports and returns to the lookup form.
-7. **Tests (mock `services/auth.ts`):** sign-in button hidden when env vars are empty; signed-out flow unchanged (no Authorization header sent); signed-in requests carry `Authorization: Bearer …` and still carry `X-Report-Access-Token` when present; My reports renders and opens a report without a token; analysis/draft/handoff/social work signed-in without a token; `AUTH_INVALID` message; sign-out clears state; no token in any URL.
+1. **Auto-copy on open (all platforms, desktop + phone):** in `SocialShareSection`, the Facebook/Instagram buttons ("Share to Facebook", "Share to Instagram") copy the exact draft `text` to the clipboard **and** open the authority `profile_url` in the same click (one tab, `opener = null`, popup-blocked fallback link). Then show: "Text copied — paste it into your post (Ctrl+V or long-press → Paste)". If the clipboard write fails, still open the page and show the text selected for manual copy; never claim it was copied.
+2. **Phone share sheet:** if `navigator.canShare` supports files, show "Share…" (primary on phones). One tap: copy `text` to the clipboard, then `navigator.share({ files: [shareCard], text, title })`. The resident picks Instagram/Facebook/WhatsApp in the native sheet. Handle `AbortError` (user cancelled) silently; on other errors fall back to step 1. Hide the button where unsupported (most desktops).
+3. **Safe share card image (generated in the browser):** `frontend/src/components/social/shareCard.ts` draws a 1080×1080 PNG on a `<canvas>` (no new library) containing only: category phrase from the draft (e.g. "Garbage accumulation reported"), `public_locality`, the tagged handles from `authority_tags`, and "via Nigrani AI — independent citizen tool". Never the resident's photo, name, contact, landmark, coordinates or report reference. Show a preview of the card with a "Download image" button (for desktop Instagram users).
+4. **Keep:** X stays "Open X to post" with `share_url`. Separate public consent, "Draft ready — you post it yourself", and no "posted/published" claims all stay. Never open more than one tab per click; nothing opens automatically.
+5. **Tests:** Facebook/Instagram click copies text and opens `profile_url` once with opener severed; copy failure still opens and shows manual-copy message without claiming success; share button hidden when `navigator.canShare` is missing; share called with a PNG file + text; `AbortError` shows no error; card generator output contains no resident photo/contact/reference (assert the drawn strings); download button produces a PNG.
 
 Run `npm run typecheck`, `npm test`, `npm run build`; report exact results.
 
-**Owner Delhi live checklist (do after FE-7):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → sign in with Google → My reports shows the report → 360px layout check.
+**Owner Delhi live checklist (can run now, before or during FE-8):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → sign in with Google → My reports shows the report → 360px layout check.
 
 ## 1. Locked product decisions
 
@@ -135,7 +127,8 @@ Acceptance: resident reviews and manually sends/submits; image attachment instru
 - [ ] M4.8 Owner: run migration 0004 (DONE 2026-12-19, /jurisdictions returns Delhi); confirm support-mcd@mcd.nic.in accepts complaints; add verified rows for other states/cities.
 - [x] M4.9 Claude Code: optional Google sign-in via Supabase Auth (D-011): bearer verification, owner access to own reports, /me/reports, migration 0005. 2026-12-19.
 - [ ] M4.10 Owner: run migration 0005; set up Google OAuth client + Supabase Google provider + redirect URLs; fill frontend/.env.local.
-- [ ] M4.11 Antigravity: FE-7 sign-in UI and My reports.
+- [x] M4.11 Antigravity: FE-7 sign-in UI and My reports. Verified 2026-12-19.
+- [ ] M4.12 Antigravity: FE-8 one-tap social sharing (auto-copy + open, phone share sheet, safe share card). READY.
 - [ ] M4.4 Owner: manually publish from Nigrani AI account outside the app; no in-app publish endpoint in MVP.
 - [ ] M4.5 Owner: verify CPCB official handles and Nigrani AI accounts before manually posting.
 
@@ -1005,7 +998,25 @@ Security notes: bearer verified per request via Supabase Auth `get_user` (no loc
 Unverified: live Google sign-in (needs owner setup and migration 0005).
 Next exact task: owner runs migration 0005 and Google/Supabase setup; Antigravity FE-7 per section 0.1.
 
+Date/time: 2026-12-19T20:15:00+05:30
+Agent/tool: Antigravity (implemented) + Claude Code (verified/fixed)
+Task ID: FE-7 — optional Google sign-in and My reports
+Files changed (Antigravity): frontend/src/services/auth.ts (new), components/dashboard/MyReportsList.tsx (new), tests/AuthFlow.test.tsx (new); App.tsx, Header.tsx, DashboardShell.tsx, ReportSuccessCard.tsx, IncidentAnalysisSection.tsx, AssessmentReviewForm.tsx, ComplaintPreview.tsx, HandoffActions.tsx, SubmissionStatusList.tsx, SocialShareSection.tsx, services/api.ts, types/report.ts
+Claude Code fixes:
+  - Installed the approved `@supabase/supabase-js` (^2) — Antigravity could not run npm, so typecheck/build failed (package.json + package-lock.json updated).
+  - AuthFlow test: sign-out was clicked while the button was still busy from the sign-in promise (test race) → wait until enabled.
+  - AuthFlow test: description is rendered inside quotes in ReportDetailsCard → regex match instead of exact text.
+Review: Supabase client used for sign-in only (no .from/.storage); bearer added only in services/api.ts to our API base; no token logging; AUTH_INVALID/AUTH_UNAVAILABLE mapped; token-or-signed-in guards in all report sections.
+Commands run: npm install @supabase/supabase-js@^2; npm run typecheck; npm test; npm run build
+Results: typecheck 0 errors; Vitest 8 files, 90/90 passed; build passed (Vite chunk-size warning only).
+Not verified: live Google sign-in in the browser (owner).
+Next exact task: Antigravity FE-8 (section 0.1); owner live Delhi + sign-in check.
+
 ## 7. Changelog
+
+- 2026-12-19: FE-7 verified (sign-in UI + My reports); FE-8 READY.
+
+- 2026-12-19: FE-8 (one-tap social sharing) queued in section 0.1 after FE-7.
 
 - 2026-12-19: M4.9 optional Google sign-in backend (D-011); section 0.1 -> FE-7 READY.
 

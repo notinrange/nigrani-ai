@@ -105,3 +105,18 @@ export interface ReportDetailResponse {
   evidence: ReportEvidence;
   events: ReportEvent[];
 }
+
+export interface MyReportSummary {
+  report_id: string;
+  reference: string;
+  status: ReportStatus | string;
+  locality: string;
+  state_name?: string | null;
+  city?: string | null;
+  submitted_at: string;
+}
+
+export interface MyReportsResponse {
+  email: string;
+  reports: MyReportSummary[];
+}

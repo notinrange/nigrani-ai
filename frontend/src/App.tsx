@@ -5,6 +5,7 @@ import { LandingPage } from './components/landing/LandingPage';
 import { ReportForm } from './components/report/ReportForm';
 import { DashboardShell } from './components/dashboard/DashboardShell';
 import { getActiveReportSession } from './services/api';
+import { AuthProvider } from './services/auth';
 import { StoredReportSession, CreateReportResponse } from './types/report';
 
 export type ScreenType = 'landing' | 'report' | 'dashboard';
@@ -52,40 +53,42 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      <Header
-        currentScreen={currentScreen}
-        onNavigate={navigateTo}
-        hasActiveReport={!!activeSession}
-      />
+    <AuthProvider>
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+        <Header
+          currentScreen={currentScreen}
+          onNavigate={navigateTo}
+          hasActiveReport={!!activeSession}
+        />
 
-      <main className="flex-1">
-        {currentScreen === 'landing' && (
-          <LandingPage
-            onNavigateToReport={() => navigateTo('report')}
-            onNavigateToDashboard={() => navigateTo('dashboard')}
-            hasActiveReport={!!activeSession}
-          />
-        )}
+        <main className="flex-1">
+          {currentScreen === 'landing' && (
+            <LandingPage
+              onNavigateToReport={() => navigateTo('report')}
+              onNavigateToDashboard={() => navigateTo('dashboard')}
+              hasActiveReport={!!activeSession}
+            />
+          )}
 
-        {currentScreen === 'report' && (
-          <ReportForm
-            onSuccess={handleReportSuccess}
-            onNavigateToDashboard={() => navigateTo('dashboard')}
-          />
-        )}
+          {currentScreen === 'report' && (
+            <ReportForm
+              onSuccess={handleReportSuccess}
+              onNavigateToDashboard={() => navigateTo('dashboard')}
+            />
+          )}
 
-        {currentScreen === 'dashboard' && (
-          <DashboardShell
-            onNavigateToReport={() => navigateTo('report')}
-            activeSession={activeSession}
-            onClearSession={handleClearSession}
-          />
-        )}
-      </main>
+          {currentScreen === 'dashboard' && (
+            <DashboardShell
+              onNavigateToReport={() => navigateTo('report')}
+              activeSession={activeSession}
+              onClearSession={handleClearSession}
+            />
+          )}
+        </main>
 
-      <Footer />
-    </div>
+        <Footer />
+      </div>
+    </AuthProvider>
   );
 };
 

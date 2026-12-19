@@ -14,6 +14,7 @@ import {
 import { formatIncidentCategory } from '../../types/analysis';
 import { ComplaintDraftResponse } from '../../types/complaint';
 import { HandoffResponse } from '../../types/handoff';
+import { getAccessToken } from '../../services/auth';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
@@ -107,12 +108,12 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
   const selectedOption = selectedContactId
     ? draftResponse.channels.find((c) => c.contact_id === selectedContactId) ?? null
     : null;
+  const hasAuth = Boolean((accessToken && accessToken.trim()) || getAccessToken());
   const canRenderHandoff = Boolean(
     hasChannels &&
       reportId &&
       reportId.trim() &&
-      accessToken &&
-      accessToken.trim() &&
+      hasAuth &&
       onHandoffCreated
   );
 
@@ -371,7 +372,7 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
       </div>
 
       {/* Manual Handoff Approval & Open Action (FE-3) */}
-      {canRenderHandoff && reportId && accessToken && onHandoffCreated && (
+      {canRenderHandoff && reportId && onHandoffCreated && (
         <HandoffActions
           reportId={reportId}
           accessToken={accessToken}

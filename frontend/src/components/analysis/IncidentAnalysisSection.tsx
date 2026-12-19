@@ -18,6 +18,7 @@ import {
   getConfidenceBadgeVariant,
 } from '../../types/analysis';
 import { analyzeReport, ApiError } from '../../services/api';
+import { getAccessToken } from '../../services/auth';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
@@ -91,11 +92,11 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
       return;
     }
 
-    // 3. Access token validation: Do not weaken authentication
-    if (!accessToken || !accessToken.trim()) {
+    // 3. Access token OR Google sign-in validation: Do not weaken authentication
+    if ((!accessToken || !accessToken.trim()) && !getAccessToken()) {
       setUiState('unauthorized');
       setErrorMessage(
-        'A valid report access token is required to analyze this report. Please provide the token received upon submission.'
+        'A valid report access token or Google sign-in is required to analyze this report.'
       );
       setIsRetryable(false);
       return;

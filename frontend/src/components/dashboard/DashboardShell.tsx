@@ -7,8 +7,10 @@ import {
   clearActiveReportSession,
   saveActiveReportSession,
   fetchReportByReference,
+  fetchReportById,
   ApiError,
 } from '../../services/api';
+import { useAuth } from '../../services/auth';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
@@ -26,6 +28,7 @@ import { SocialShareSection } from '../social/SocialShareSection';
 import { ReportDetailsCard } from './ReportDetailsCard';
 import { ReportTimeline } from './ReportTimeline';
 import { ReportLookupForm, LookupError } from './ReportLookupForm';
+import { MyReportsList } from './MyReportsList';
 
 interface DashboardShellProps {
   onNavigateToReport: () => void;
@@ -38,12 +41,18 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   activeSession,
   onClearSession,
 }) => {
+  const { signedIn } = useAuth();
   const [removedReportId, setRemovedReportId] = useState<string | null>(null);
+  const [openedViaAccount, setOpenedViaAccount] = useState(false);
+  const [openingReportId, setOpeningReportId] = useState<string | null>(null);
+  const [myReportOpenError, setMyReportOpenError] = useState<string | null>(null);
+  const wasSignedInRef = React.useRef(signedIn);
 
   const rawSession = activeSession || getActiveReportSession();
   const currentSession =
-    rawSession &&
-    (rawSession.report_id === removedReportId || rawSession.reference === removedReportId)
+    openedViaAccount ||
+    (rawSession &&
+      (rawSession.report_id === removedReportId || rawSession.reference === removedReportId))
       ? null
       : rawSession;
 
@@ -79,8 +88,60 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     }
   }, [currentSession]);
 
+  // On sign-out, clear any in-memory report opened via My reports and return to lookup.
+  React.useEffect(() => {
+    if (wasSignedInRef.current && !signedIn && openedViaAccount) {
+      setOpenedViaAccount(false);
+      setReportDetail(null);
+      setAnalysisResult(null);
+      setComplaintDraft(null);
+      setReviewValues(null);
+      setIsEditingReview(false);
+      setImageLoadError(false);
+      setShowRemoveConfirm(false);
+      setMyReportOpenError(null);
+      setOpeningReportId(null);
+    }
+    wasSignedInRef.current = signedIn;
+  }, [signedIn, openedViaAccount]);
+
+  const handleSelectMyReport = async (reportId: string) => {
+    if (openingReportId) return;
+    setMyReportOpenError(null);
+    setLookupError(null);
+    setLookupSuccess(null);
+    setRemovalNotice(null);
+    setShowRemoveConfirm(false);
+    setImageLoadError(false);
+    setOpeningReportId(reportId);
+
+    try {
+      const detail = await fetchReportById(reportId);
+      setReportDetail(detail);
+      setOpenedViaAccount(true);
+      setRemovedReportId(null);
+      setAnalysisResult(null);
+      setComplaintDraft(null);
+      setReviewValues(null);
+      setIsEditingReview(false);
+      setLookupRef('');
+      setLookupToken('');
+    } catch (err: unknown) {
+      setMyReportOpenError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+          ? err.message
+          : 'Unable to open this report right now.'
+      );
+    } finally {
+      setOpeningReportId(null);
+    }
+  };
+
   const handleAnalysisComplete = (newAnalysis: IncidentAnalysisResponse) => {
     setAnalysisResult(newAnalysis);
+    if (openedViaAccount) return;
     const session = getActiveReportSession();
     if (session) {
       const updated: StoredReportSession = {
@@ -177,6 +238,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         setIsEditingReview(false);
       }
       setReportDetail(detail);
+      setOpenedViaAccount(false);
       setRemovedReportId(null);
       setLookupSuccess(`Live report record ${detail.reference} retrieved successfully.`);
 
@@ -249,6 +311,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   };
 
   const handleRefreshImage = async () => {
+    if (openedViaAccount && reportDetail?.report_id) {
+      await handleSelectMyReport(reportDetail.report_id);
+      return;
+    }
     await handleLookup();
   };
 
@@ -262,9 +328,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       activeSession?.reference ||
       displayReference ||
       'removed';
-    setRemovedReportId(idToRemove);
     setShowRemoveConfirm(false);
-    clearActiveReportSession();
+    if (!openedViaAccount) {
+      setRemovedReportId(idToRemove);
+      clearActiveReportSession();
+      onClearSession();
+    }
+    setOpenedViaAccount(false);
     setReportDetail(null);
     setAnalysisResult(null);
     setComplaintDraft(null);
@@ -278,7 +348,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setRemovalNotice(
       'Report was removed from this device. Your report data remains safely stored on the server and can be accessed at any time using your reference code and access token.'
     );
-    onClearSession();
   };
 
   // Determine which data to display: live backend reportDetail takes precedence over stored session
@@ -316,8 +385,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const hasAnalysis = Boolean(activeAnalysis);
   const activeReportId =
     reportDetail?.report_id || currentSession?.report_id || activeSession?.report_id;
-  const activeAccessToken =
-    lookupToken || currentSession?.access_token || activeSession?.access_token;
+  const activeAccessToken = openedViaAccount
+    ? ''
+    : lookupToken || currentSession?.access_token || activeSession?.access_token;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-8 animate-fade-in">
@@ -464,6 +534,15 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             File New Incident Report
           </Button>
         </Card>
+      )}
+
+      {signedIn && (
+        <MyReportsList
+          onSelectReport={handleSelectMyReport}
+          openingReportId={openingReportId}
+          openError={myReportOpenError}
+          onDismissOpenError={() => setMyReportOpenError(null)}
+        />
       )}
 
       <ReportLookupForm

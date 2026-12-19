@@ -804,3 +804,11 @@ AI_PROVIDER=mock python -m pytest -q -> 201 passed
 ```
 Covered: owner opens own report with bearer only (no TTL); stranger bearer and anonymous reports denied (generic 404); report token still works for anyone; owner scope resets after request; Supabase verification maps invalid -> 401 AUTH_INVALID, outage -> 503 AUTH_UNAVAILABLE; malformed Authorization -> 401; /me/reports requires sign-in and returns only the user's reports.
 Not run: live Google sign-in (owner setup + migration 0005 pending).
+
+## FE-7 verification (2026-12-19, Claude Code)
+```text
+npm install @supabase/supabase-js@^2
+npm run typecheck -> 0 errors
+npm test          -> 8 files, 90 passed (after 2 test-only fixes)
+npm run build     -> passed
+```

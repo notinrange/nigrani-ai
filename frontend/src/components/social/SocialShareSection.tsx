@@ -15,6 +15,7 @@ import {
   SocialPlatform,
 } from '../../types/social';
 import { ApiError, createSocialDraft } from '../../services/api';
+import { getAccessToken } from '../../services/auth';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
@@ -76,9 +77,9 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
 
     const cleanId = (reportId || '').trim();
     const cleanToken = (accessToken || '').trim();
-    if (!cleanId || !cleanToken) {
+    if (!cleanId || (!cleanToken && !getAccessToken())) {
       setErrorMsg(
-        'A valid report session and access token are required to prepare a social post draft.'
+        'A valid report session with an access token or Google sign-in is required to prepare a social post draft.'
       );
       return;
     }

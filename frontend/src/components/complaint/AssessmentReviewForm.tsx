@@ -11,6 +11,7 @@ import {
   ComplaintDraftResponse,
 } from '../../types/complaint';
 import { ApiError, createComplaintDraft } from '../../services/api';
+import { getAccessToken } from '../../services/auth';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
@@ -92,9 +93,9 @@ export const AssessmentReviewForm: React.FC<AssessmentReviewFormProps> = ({
       return;
     }
 
-    if (!accessToken || !accessToken.trim()) {
+    if ((!accessToken || !accessToken.trim()) && !getAccessToken()) {
       setSubmitError(
-        'Access token is required to prepare this complaint draft. Please provide the token received upon submission.'
+        'A report access token or Google sign-in is required to prepare this complaint draft.'
       );
       return;
     }

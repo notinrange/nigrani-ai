@@ -21,7 +21,7 @@ export const BODY_MAX_CHARS = 5000;
 
 export interface HandoffActionsProps {
   reportId: string;
-  accessToken: string;
+  accessToken?: string | null;
   selectedOption: ComplaintChannelOption | null;
   subject: string;
   body: string;

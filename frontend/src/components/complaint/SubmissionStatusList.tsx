@@ -17,6 +17,7 @@ import {
   confirmSubmission,
   listSubmissions,
 } from '../../services/api';
+import { getAccessToken } from '../../services/auth';
 import { Card } from '../common/Card';
 import { Badge, BadgeVariant } from '../common/Badge';
 import { Button } from '../common/Button';
@@ -77,7 +78,7 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
     const cleanId = (reportId || '').trim();
     const cleanToken = (accessToken || '').trim();
 
-    if (!cleanId || !cleanToken) {
+    if (!cleanId || (!cleanToken && !getAccessToken())) {
       setSubmissions([]);
       setLoadError(null);
       setIsLoading(false);
@@ -154,9 +155,9 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
 
     const cleanId = (reportId || '').trim();
     const cleanToken = (accessToken || '').trim();
-    if (!cleanId || !cleanToken) {
+    if (!cleanId || (!cleanToken && !getAccessToken())) {
       setSubmitError(
-        'Access token is required to confirm this handoff.'
+        'A report access token or Google sign-in is required to confirm this handoff.'
       );
       return;
     }

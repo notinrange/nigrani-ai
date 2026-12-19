@@ -7,6 +7,7 @@ import {
   Download,
 } from 'lucide-react';
 import { CreateReportResponse } from '../../types/report';
+import { useAuth } from '../../services/auth';
 import { Button } from '../common/Button';
 import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
@@ -24,6 +25,7 @@ export const ReportSuccessCard: React.FC<ReportSuccessCardProps> = ({
 }) => {
   const [copiedCredentials, setCopiedCredentials] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const { signedIn } = useAuth();
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -117,6 +119,11 @@ export const ReportSuccessCard: React.FC<ReportSuccessCardProps> = ({
           <p className="text-sm text-slate-600 max-w-md mx-auto">
             Your observation and evidence photograph have been securely registered.
           </p>
+          {signedIn && (
+            <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 max-w-md mx-auto">
+              Saved to your account. You can reopen it from My reports.
+            </p>
+          )}
         </div>
 
         {/* Confidential credentials card with Reference & Access Token */}

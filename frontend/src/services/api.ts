@@ -10,7 +10,9 @@ import {
   CreateReportResponse,
   StoredReportSession,
   ReportDetailResponse,
+  MyReportsResponse,
 } from '../types/report';
+import { getAccessToken } from './auth';
 import { IncidentAnalysisResponse } from '../types/analysis';
 import {
   ComplaintDraftRequest,
@@ -50,6 +52,54 @@ export class ApiError extends Error {
  */
 function friendlyMessage(errorMessage: string, fallback: string): string {
   return /^Server (error|returned) /.test(errorMessage) ? fallback : errorMessage;
+}
+
+/**
+ * Build headers for our own FastAPI backend only.
+ * Includes Authorization: Bearer <token> when signed in, and
+ * X-Report-Access-Token when a report access token is supplied.
+ */
+function buildAuthHeaders(
+  reportAccessToken?: string | null,
+  extra?: Record<string, string>
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...extra,
+  };
+  const cleanReportToken = (reportAccessToken || '').trim();
+  if (cleanReportToken) {
+    headers['X-Report-Access-Token'] = cleanReportToken;
+  }
+  const bearerToken = getAccessToken();
+  if (bearerToken && bearerToken.trim()) {
+    headers['Authorization'] = `Bearer ${bearerToken.trim()}`;
+  }
+  return headers;
+}
+
+function throwIfAuthError(errorCode?: string): void {
+  if (errorCode === 'AUTH_INVALID') {
+    throw new ApiError(
+      'Your sign-in has expired. Please sign in again.',
+      401,
+      'AUTH_INVALID'
+    );
+  }
+  if (errorCode === 'AUTH_UNAVAILABLE') {
+    throw new ApiError(
+      'Sign-in verification is temporarily unavailable. Please try again shortly.',
+      503,
+      'AUTH_UNAVAILABLE'
+    );
+  }
+  if (errorCode === 'AUTH_REQUIRED') {
+    throw new ApiError(
+      'Please sign in with Google to view your saved reports.',
+      401,
+      'AUTH_REQUIRED'
+    );
+  }
 }
 
 const SESSION_STORAGE_KEY = 'nigrani_active_report';
@@ -243,6 +293,7 @@ export async function submitReport(
   try {
     response = await fetch(endpoint, {
       method: 'POST',
+      headers: buildAuthHeaders(),
       body: formData,
     });
   } catch (netErr: unknown) {
@@ -254,6 +305,7 @@ export async function submitReport(
     let errorMessage = `Server error (${response.status})`;
     try {
       const errJson = await response.json();
+      throwIfAuthError(errJson?.error?.code);
       if (
         errJson?.error?.code === 'REPORT_PERSISTENCE_NOT_IMPLEMENTED' ||
         errJson?.error?.message?.includes('Report validation is available')
@@ -270,7 +322,10 @@ export async function submitReport(
             ? errJson.detail.map((d: { msg?: string }) => d.msg || JSON.stringify(d)).join(', ')
             : JSON.stringify(errJson.detail);
       }
-    } catch {
+    } catch (caught: unknown) {
+      if (caught instanceof ApiError) {
+        throw caught;
+      }
       if (response.statusText) {
         errorMessage = `Server returned ${response.status}: ${response.statusText}`;
       }
@@ -354,10 +409,7 @@ export async function fetchReportByReference(
   try {
     response = await fetch(endpoint, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'X-Report-Access-Token': cleanToken,
-      },
+      headers: buildAuthHeaders(cleanToken),
     });
   } catch (netErr: unknown) {
     const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
@@ -383,6 +435,8 @@ export async function fetchReportByReference(
         errorMessage = `Server returned ${response.status}: ${response.statusText}`;
       }
     }
+
+    throwIfAuthError(errorCode);
 
     if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
       throw new ApiError(
@@ -416,14 +470,172 @@ export async function fetchReportByReference(
 }
 
 /**
+ * List reports linked to the currently signed-in resident's Google account.
+ * GET /api/v1/me/reports
+ * Requires Authorization: Bearer <token>.
+ */
+export async function getMyReports(): Promise<MyReportsResponse> {
+  const bearerToken = getAccessToken();
+  if (!bearerToken || !bearerToken.trim()) {
+    throw new ApiError(
+      'Please sign in with Google to view your saved reports.',
+      401,
+      'AUTH_REQUIRED'
+    );
+  }
+
+  let response: Response;
+  const endpoint = buildApiUrl('/me/reports');
+
+  try {
+    response = await fetch(endpoint, {
+      method: 'GET',
+      headers: buildAuthHeaders(),
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your connection and try again.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    throwIfAuthError(errorCode);
+
+    if (response.status === 503) {
+      throw new ApiError(
+        friendlyMessage(
+          errorMessage,
+          'Your saved reports could not be loaded right now. Please try again later.'
+        ),
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: MyReportsResponse = await response.json();
+  return result;
+}
+
+/**
+ * Retrieve a private report by UUID using a report access token and/or bearer token.
+ * GET /api/v1/reports/{report_id}
+ */
+export async function fetchReportById(
+  reportId: string,
+  accessToken?: string | null
+): Promise<ReportDetailResponse> {
+  const cleanId = (reportId || '').trim();
+  const cleanToken = (accessToken || '').trim();
+
+  if (!cleanId) {
+    throw new ApiError('Report ID is required.', 400, 'INVALID_REPORT_ID');
+  }
+
+  if (!cleanToken && !getAccessToken()) {
+    throw new ApiError(
+      'Please enter your access token or sign in to view this report.',
+      401,
+      'REPORT_ACCESS_TOKEN_REQUIRED'
+    );
+  }
+
+  let response: Response;
+  const endpoint = buildApiUrl(`/reports/${encodeURIComponent(cleanId)}`);
+
+  try {
+    response = await fetch(endpoint, {
+      method: 'GET',
+      headers: buildAuthHeaders(cleanToken),
+    });
+  } catch (netErr: unknown) {
+    const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
+    throw new ApiError(
+      `Unable to connect to Nigrani AI backend service: ${errorMsg}. Please check your connection and try again.`,
+      0,
+      'NETWORK_ERROR'
+    );
+  }
+
+  if (!response.ok) {
+    let errorCode: string | undefined;
+    let errorMessage = `Server error (${response.status})`;
+    try {
+      const errJson = await response.json();
+      errorCode = errJson?.error?.code;
+      if (errJson?.error?.message) {
+        errorMessage = errJson.error.message;
+      }
+    } catch {
+      if (response.statusText) {
+        errorMessage = `Server returned ${response.status}: ${response.statusText}`;
+      }
+    }
+
+    throwIfAuthError(errorCode);
+
+    if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
+      throw new ApiError(
+        'Access token or sign-in is required to view this report.',
+        401,
+        'REPORT_ACCESS_TOKEN_REQUIRED'
+      );
+    }
+
+    if (response.status === 404 || errorCode === 'REPORT_ACCESS_DENIED') {
+      throw new ApiError(
+        'Report access denied: This report could not be accessed with your current credentials.',
+        404,
+        'REPORT_ACCESS_DENIED'
+      );
+    }
+
+    if (response.status === 503) {
+      throw new ApiError(
+        friendlyMessage(
+          errorMessage,
+          'The incident report could not be retrieved right now. Please try again later.'
+        ),
+        503,
+        errorCode || 'SERVICE_UNAVAILABLE'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
+  }
+
+  const result: ReportDetailResponse = await response.json();
+  return result;
+}
+
+/**
  * Analyze an authorized incident report using AI
  * POST /api/v1/reports/{report_id}/analysis
- * Header: X-Report-Access-Token: <access_token>
+ * Header: X-Report-Access-Token and/or Authorization: Bearer
  * Request has no body.
  */
 export async function analyzeReport(
   reportId: string,
-  accessToken: string
+  accessToken?: string | null
 ): Promise<IncidentAnalysisResponse> {
   const cleanId = (reportId || '').trim();
   const cleanToken = (accessToken || '').trim();
@@ -436,9 +648,9 @@ export async function analyzeReport(
     );
   }
 
-  if (!cleanToken) {
+  if (!cleanToken && !getAccessToken()) {
     throw new ApiError(
-      'A report access token is required to analyze this report. Please provide the token received upon submission.',
+      'A report access token or Google sign-in is required to analyze this report.',
       401,
       'REPORT_ACCESS_TOKEN_REQUIRED'
     );
@@ -450,10 +662,7 @@ export async function analyzeReport(
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'X-Report-Access-Token': cleanToken,
-      },
+      headers: buildAuthHeaders(cleanToken),
     });
   } catch (netErr: unknown) {
     const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
@@ -479,6 +688,8 @@ export async function analyzeReport(
         errorMessage = `Server returned ${response.status}: ${response.statusText}`;
       }
     }
+
+    throwIfAuthError(errorCode);
 
     if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
       throw new ApiError(
@@ -559,7 +770,7 @@ export async function analyzeReport(
  */
 export async function createComplaintDraft(
   reportId: string,
-  accessToken: string,
+  accessToken: string | null | undefined,
   body: ComplaintDraftRequest
 ): Promise<ComplaintDraftResponse> {
   const cleanId = (reportId || '').trim();
@@ -573,9 +784,9 @@ export async function createComplaintDraft(
     );
   }
 
-  if (!cleanToken) {
+  if (!cleanToken && !getAccessToken()) {
     throw new ApiError(
-      'A report access token is required to prepare a complaint draft. Please provide the token received upon submission.',
+      'A report access token or Google sign-in is required to prepare a complaint draft.',
       401,
       'REPORT_ACCESS_TOKEN_REQUIRED'
     );
@@ -596,11 +807,9 @@ export async function createComplaintDraft(
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
+      headers: buildAuthHeaders(cleanToken, {
         'Content-Type': 'application/json',
-        'X-Report-Access-Token': cleanToken,
-      },
+      }),
       body: JSON.stringify(payload),
     });
   } catch (netErr: unknown) {
@@ -627,6 +836,8 @@ export async function createComplaintDraft(
         errorMessage = `Server returned ${response.status}: ${response.statusText}`;
       }
     }
+
+    throwIfAuthError(errorCode);
 
     if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
       throw new ApiError(
@@ -696,7 +907,7 @@ export async function createComplaintDraft(
  */
 export async function createHandoff(
   reportId: string,
-  accessToken: string,
+  accessToken: string | null | undefined,
   body: HandoffRequest
 ): Promise<HandoffResponse> {
   const cleanId = (reportId || '').trim();
@@ -710,9 +921,9 @@ export async function createHandoff(
     );
   }
 
-  if (!cleanToken) {
+  if (!cleanToken && !getAccessToken()) {
     throw new ApiError(
-      'A report access token is required to open this complaint handoff. Please provide the token received upon submission.',
+      'A report access token or Google sign-in is required to open this complaint handoff.',
       401,
       'REPORT_ACCESS_TOKEN_REQUIRED'
     );
@@ -731,11 +942,9 @@ export async function createHandoff(
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
+      headers: buildAuthHeaders(cleanToken, {
         'Content-Type': 'application/json',
-        'X-Report-Access-Token': cleanToken,
-      },
+      }),
       body: JSON.stringify(payload),
     });
   } catch (netErr: unknown) {
@@ -762,6 +971,8 @@ export async function createHandoff(
         errorMessage = `Server returned ${response.status}: ${response.statusText}`;
       }
     }
+
+    throwIfAuthError(errorCode);
 
     if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
       throw new ApiError(
@@ -834,7 +1045,7 @@ export async function createHandoff(
  */
 export async function listSubmissions(
   reportId: string,
-  accessToken: string
+  accessToken?: string | null
 ): Promise<SubmissionListResponse> {
   const cleanId = (reportId || '').trim();
   const cleanToken = (accessToken || '').trim();
@@ -847,9 +1058,9 @@ export async function listSubmissions(
     );
   }
 
-  if (!cleanToken) {
+  if (!cleanToken && !getAccessToken()) {
     throw new ApiError(
-      'A report access token is required to load handoff statuses.',
+      'A report access token or Google sign-in is required to load handoff statuses.',
       401,
       'REPORT_ACCESS_TOKEN_REQUIRED'
     );
@@ -861,10 +1072,7 @@ export async function listSubmissions(
   try {
     response = await fetch(endpoint, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'X-Report-Access-Token': cleanToken,
-      },
+      headers: buildAuthHeaders(cleanToken),
     });
   } catch (netErr: unknown) {
     const errorMsg = netErr instanceof Error ? netErr.message : 'Network failure';
@@ -890,6 +1098,8 @@ export async function listSubmissions(
         errorMessage = `Server returned ${response.status}: ${response.statusText}`;
       }
     }
+
+    throwIfAuthError(errorCode);
 
     if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
       throw new ApiError(
@@ -930,7 +1140,7 @@ export async function listSubmissions(
  */
 export async function confirmSubmission(
   reportId: string,
-  accessToken: string,
+  accessToken: string | null | undefined,
   body: SubmissionConfirmationRequest
 ): Promise<SubmissionSummary> {
   const cleanId = (reportId || '').trim();
@@ -944,9 +1154,9 @@ export async function confirmSubmission(
     );
   }
 
-  if (!cleanToken) {
+  if (!cleanToken && !getAccessToken()) {
     throw new ApiError(
-      'A report access token is required to confirm a handoff.',
+      'A report access token or Google sign-in is required to confirm a handoff.',
       401,
       'REPORT_ACCESS_TOKEN_REQUIRED'
     );
@@ -966,11 +1176,9 @@ export async function confirmSubmission(
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
+      headers: buildAuthHeaders(cleanToken, {
         'Content-Type': 'application/json',
-        'X-Report-Access-Token': cleanToken,
-      },
+      }),
       body: JSON.stringify(payload),
     });
   } catch (netErr: unknown) {
@@ -997,6 +1205,8 @@ export async function confirmSubmission(
         errorMessage = `Server returned ${response.status}: ${response.statusText}`;
       }
     }
+
+    throwIfAuthError(errorCode);
 
     if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
       throw new ApiError(
@@ -1063,7 +1273,7 @@ export async function confirmSubmission(
  */
 export async function createSocialDraft(
   reportId: string,
-  accessToken: string,
+  accessToken: string | null | undefined,
   body: SocialDraftRequest
 ): Promise<SocialDraftResponse> {
   const cleanId = (reportId || '').trim();
@@ -1077,9 +1287,9 @@ export async function createSocialDraft(
     );
   }
 
-  if (!cleanToken) {
+  if (!cleanToken && !getAccessToken()) {
     throw new ApiError(
-      'A report access token is required to prepare a social post draft.',
+      'A report access token or Google sign-in is required to prepare a social post draft.',
       401,
       'REPORT_ACCESS_TOKEN_REQUIRED'
     );
@@ -1096,11 +1306,9 @@ export async function createSocialDraft(
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
+      headers: buildAuthHeaders(cleanToken, {
         'Content-Type': 'application/json',
-        'X-Report-Access-Token': cleanToken,
-      },
+      }),
       body: JSON.stringify(payload),
     });
   } catch (netErr: unknown) {
@@ -1127,6 +1335,8 @@ export async function createSocialDraft(
         errorMessage = `Server returned ${response.status}: ${response.statusText}`;
       }
     }
+
+    throwIfAuthError(errorCode);
 
     if (response.status === 401 || errorCode === 'REPORT_ACCESS_TOKEN_REQUIRED') {
       throw new ApiError(
