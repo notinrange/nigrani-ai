@@ -41,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_origins=resolved_settings.cors_origins,
             allow_credentials=False,
             allow_methods=["GET", "POST"],
+            expose_headers=["Content-Disposition"],
             allow_headers=[
                 "Accept",
                 "Authorization",

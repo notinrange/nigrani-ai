@@ -38,6 +38,9 @@ Residents can sign in with Google (Supabase Auth, PKCE) so reports are linked to
 ### D-012 — GPS to state/city/locality via OpenStreetMap Nominatim (2026-12-19)
 After the resident taps "Use my location", the backend reverse-geocodes the point with the free Nominatim service to prefill state, city and locality. Coordinates are rounded to ~110 m server-side, never logged or stored by the lookup, cached in memory, rate-limited to 1 request/second with an identifying User-Agent (no personal email), and the UI shows "© OpenStreetMap contributors". The suggestion is editable and never overrides what the resident typed. Fine for the demo; heavier production use needs a self-hosted Nominatim or a paid provider (owner decision 2026-12-19).
 
+### D-013 — Resident PDF copy via backend fpdf2 (2026-12-19)
+The owner approved `fpdf2` (LGPL-3.0, pure Python) so the backend can build a downloadable PDF of the resident's own report, including their photo. The PDF never contains the access token; anonymous residents instead get a separate `.txt` file with the reference and key, generated in the browser. Signed-in owners download without a token. Known limit: core PDF fonts are Latin-1, so Devanagari text shows as `?` until a Unicode font is bundled.
+
 ## Open decisions / blockers
 
 - Confirm official complaint recipient/config from current CPCB guidance before production enablement.

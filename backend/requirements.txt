@@ -4,6 +4,8 @@ pydantic-settings>=2.6,<3
 supabase>=2,<3
 python-multipart>=0.0.9,<1
 Pillow>=10,<13
+# D-013 resident PDF copy of a report
+fpdf2>=2.8,<3
 
 # M2.1 compatibility-verified Google ADK stack. Keep AI_PROVIDER=mock until
 # the later analysis milestones are implemented and deliberately enabled.

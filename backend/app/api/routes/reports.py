@@ -1,8 +1,9 @@
 """Report intake and private persistence route."""
 
+import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile, status
 
 from app.api.deps import (
     get_analysis_in_flight_registry,
@@ -38,6 +39,7 @@ from app.services.image_validation import validate_image_bytes
 from app.services.report_persistence import persist_report
 from app.services.report_access import get_report_for_access, get_report_for_reference_access
 from app.services.report_analysis import analyze_report
+from app.services.report_pdf import build_report_pdf
 from app.storage.evidence import SupabaseEvidenceStorage
 from app.core.throttle import ReportAccessThrottle
 
@@ -309,6 +311,46 @@ def create_social_draft_route(
     except ReportAccessDeniedError:
         _record_access_denial(throttle, client_key)
         raise
+
+
+@router.get(
+    "/{report_id}/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}, "description": "The resident's PDF copy"}},
+    summary="Download the resident's own PDF copy of a report (no access token inside)",
+)
+def download_report_pdf(
+    request: Request,
+    report_id: str,
+    access_token: Annotated[str | None, Header(alias="X-Report-Access-Token")] = None,
+    settings: Settings = Depends(get_app_settings),
+    supabase_provider: SupabaseClientProvider = Depends(get_supabase_provider),
+    throttle: ReportAccessThrottle = Depends(get_report_access_throttle),
+    user: AuthUser | None = Depends(get_optional_user),
+) -> Response:
+    token, client_key = _require_report_access_token(request, access_token, throttle, user)
+    repository, storage = _private_report_dependencies(settings, supabase_provider)
+    try:
+        with acting_as(user):
+            reference, pdf_bytes = build_report_pdf(
+                report_id=report_id,
+                access_token=token,
+                settings=settings,
+                repository=repository,
+                storage=storage,
+            )
+    except ReportAccessDeniedError:
+        _record_access_denial(throttle, client_key)
+        raise
+    safe_ref = re.sub(r"[^A-Za-z0-9-]", "", reference)[:40] or "report"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="nigrani-report-{safe_ref}.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 def _require_report_access_token(

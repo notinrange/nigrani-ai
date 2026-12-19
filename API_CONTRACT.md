@@ -159,6 +159,25 @@ The response is identical to `GET /api/v1/reports/{report_id}`. Invalid,
 unknown, expired or unauthorized references return the same generic
 `REPORT_ACCESS_DENIED` error; no report existence information is disclosed.
 
+## `GET /api/v1/reports/{report_id}/pdf`
+
+The resident's own PDF copy of a report (D-013). Auth like every report route:
+`X-Report-Access-Token`, or `Authorization: Bearer` for the signed-in owner.
+
+Response `200`: `Content-Type: application/pdf`,
+`Content-Disposition: attachment; filename="nigrani-report-<reference>.pdf"`,
+`Cache-Control: no-store`.
+
+Contains: reference, submitted time (IST), status, state, city, locality, landmark,
+GPS only if the resident shared it, description, the resident's photo (re-encoded,
+EXIF removed), the saved AI assessment with its caution note if one exists, the
+handoff statuses (truthful wording: opened is not sent), and the independent-tool
+disclaimer. Never contains: the access token, the report UUID, contact details or
+storage paths. Text is Latin-1 for now; other scripts (e.g. Hindi) print as `?`.
+
+Errors: `401` `REPORT_ACCESS_TOKEN_REQUIRED`; `404` generic denial; `503`
+`REPORT_PDF_FAILED`. If the photo cannot be read, the PDF is still produced without it.
+
 ## `POST /api/v1/reports/{report_id}/analysis`
 
 Requires the report access token in the `X-Report-Access-Token` header. The
