@@ -2,6 +2,8 @@
 
 Use this to explain the project for AI Engineer or Software Engineer roles. Every claim here can be checked in the repo. If you're asked how it was built, be accurate about your role: you owned the product and every safety, cost and architecture decision, and you directed AI coding agents (Claude Code for the backend and review, Antigravity for the frontend) through a written task board. That workflow is itself a strong talking point for AI roles.
 
+For the full technical walkthrough of every flow, read [`SYSTEM_FLOW.md`](SYSTEM_FLOW.md).
+
 ---
 
 ## 30-second pitch

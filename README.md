@@ -31,6 +31,8 @@ Nigrani AI keeps the AI on the narrow job it does well, describing what's visibl
 
 ## Architecture
 
+For a step-by-step walkthrough of every flow (intake, access, GPS, ADK analysis, routing, handoff, sharing, PDF, sign-in, failures), see [`docs/SYSTEM_FLOW.md`](docs/SYSTEM_FLOW.md).
+
 ```mermaid
 flowchart LR
   subgraph Browser
