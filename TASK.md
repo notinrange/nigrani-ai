@@ -35,7 +35,7 @@ Read AGENTS.md and TASK.md first. Inspect the actual repository and Git diff. Re
 - Finish by running `npm run typecheck`, `npm test`, `npm run build`. In your final reply list files changed, commands and exact results; say clearly if a command could not run.
 
 **Task ID: none — no Antigravity task right now.**
-**Status:** OWNER: commit/push, finish M6 Render deployment, then run the checklist below on the live URL on a real phone.
+**Status:** LIVE at https://nigrani-ai-web.onrender.com/ . OWNER: Supabase/Google URL settings if not done, then the checklist below on a real phone (M6.4).
 
 **Owner Delhi live checklist (run now):** report with State = Delhi → look up → analyse → draft (MCD email preselected for garbage) → Gmail compose filled (don't press Send unless intended) → status list → repeat with "sewage" (CM Jan Sunwai recommended) → social X tags @MCD_Delhi (don't press Post unless intended) → Facebook/Instagram: "Share to …" copies text + opens MCD page (paste works) → on a phone: "Share…" opens the share sheet with the card image → GPS: "Fetch Current GPS Pin" fills State/City/Locality (check and edit) → success screen: Download report (PDF) and, signed out, Download access key (.txt) — key must not appear in the PDF → sign in with Google → My reports shows the report → 360px layout check.
 
@@ -143,9 +143,9 @@ Acceptance: full local demo from upload to complaint and social draft; no fake o
 
 ### M6 — Deployment (only after local demo works)
 - [x] M6.0 Claude Code: deployment config — `render.yaml` Blueprint (API + static web), `backend/.python-version`, proxy headers, security headers, secret scan of bundle and git history (clean). 2026-12-19.
-- [ ] M6.1 Owner: create the Render Blueprint (frontend static site; D-014 replaces Cloudflare Pages for the demo).
-- [ ] M6.2 Owner: same Blueprint deploys the backend to Render Free.
-- [ ] M6.3 Owner: add hosted secrets and exact CORS origin.
+- [x] M6.1 Owner: Render Blueprint created; frontend live at https://nigrani-ai-web.onrender.com/ (2026-12-20).
+- [x] M6.2 Owner: backend live at https://nigrani-ai-api.onrender.com (Render Free) (2026-12-20).
+- [x] M6.3 Owner: hosted secrets and exact CORS origin set; verified by Claude Code (2026-12-20).
 - [ ] M6.4 Both: test deployed health, upload, private image access and handoff.
 - [ ] M6.5 Owner: verify usage dashboards and spend limits.
 
@@ -1113,7 +1113,27 @@ Commands run: npm run typecheck; npm test; npm run build; vite preview + headles
 Results: typecheck 0 errors; Vitest 10 files, 108/108 passed; build passed. No fixes needed.
 Next exact task: owner commit/push + M6 deployment.
 
+Date/time: 2026-12-20T09:30:00+05:30
+Agent/tool: Owner (deployed) + Claude Code (verified)
+Task ID: M6.1–M6.3 — Render deployment
+Live URLs: web https://nigrani-ai-web.onrender.com/ ; api https://nigrani-ai-api.onrender.com
+Checks (curl): web 200 with X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy; GET /api/v1/health -> status ok, ready true, supabase ready; CORS preflight from the web origin allowed (exact origin echoed); /docs 404 in production; /api/v1/jurisdictions returns Delhi; bundle API base = https://nigrani-ai-api.onrender.com/api/v1; no sb_secret_ value in the live bundle.
+Not verified: browser flows on the live site (upload, analysis, Gmail, share, PDF, Google sign-in) — owner phone check M6.4.
+Next exact task: owner M6.4 live checklist; README for portfolio.
+
+Date/time: 2026-12-20T10:30:00+05:30
+Agent/tool: Claude Code (lead)
+Task ID: Portfolio README + interview guide
+Files changed: README.md (new portfolio README), docs/ENGINEERING_PACK.md (previous internal README, moved with git mv), docs/INTERVIEW_GUIDE.md (new), screenshots/01-06 (recaptured from the live site in the civic alert design), frontend/src/components/dashboard/DashboardShell.tsx + tests/DashboardShell.test.tsx (empty-state copy no longer claims reports aren't tracked through accounts or are retrievable "at any time").
+Facts checked against code: 15 OpenAPI routes; 256-bit tokens (token_urlsafe(32)) stored as SHA-256; 30-day TTL; 5-minute signed URLs; 8 MB / 20 MP upload caps; one bounded transient retry; per-report in-flight lock + DB claim; prompt/schema versions stored; library versions (FastAPI 0.168.3, Pydantic 2.14.4, supabase 2.34.3, ADK 2.14.0, google-genai 2.34.0, fpdf2 2.9.0, React 18, Vite 5, TS 5.6).
+Commands run: npm run typecheck; npm test (108 passed); npm run build (passed)
+Next exact task: owner commit/push; M6.4 live phone checklist.
+
 ## 7. Changelog
+
+- 2026-12-20: portfolio README, interview guide, fresh screenshots.
+
+- 2026-12-20: Live on Render (web + api), verified by Claude Code.
 
 - 2026-12-20: FE-12 verified; ready to deploy.
 

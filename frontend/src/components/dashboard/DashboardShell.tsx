@@ -573,7 +573,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               No Active Incident Report on this Device
             </h3>
             <p className="text-sm text-ink-muted max-w-[52ch] mx-auto leading-relaxed">
-              Nigrani AI does not track reports through citizen accounts or maintain a multi-report list on this device. Each incident report is private and can be retrieved at any time using its unique Report Reference and Access Token.
+              Each report is private. Open it below with its reference and access key, or sign in with Google to see reports you submitted while signed in. Access keys stop working 30 days after submission.
             </p>
           </div>
           <Button

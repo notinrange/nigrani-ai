@@ -79,7 +79,7 @@ describe('DashboardShell Component', () => {
       screen.getByText(/No Active Incident Report on this Device/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Nigrani AI does not track reports through citizen accounts/i)
+      screen.getByText(/Each report is private\. Open it below with its reference and access key/i)
     ).toBeInTheDocument();
 
     const newBtn = screen.getByRole('button', { name: /File New Incident Report/i });
