@@ -54,13 +54,11 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
     trimmedBody.length >= BODY_MIN_CHARS &&
     trimmedBody.length <= BODY_MAX_CHARS;
 
-  // Require fresh approval whenever the selected destination or edited text changes.
   useEffect(() => {
     setUserApproved(false);
     setErrorMsg(null);
   }, [selectedOption?.contact_id, subject, body]);
 
-  // Clear the previous handoff status panel if the resident switches destination.
   useEffect(() => {
     setHandoffResult(null);
     setPopupBlocked(false);
@@ -108,8 +106,6 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
       let blocked = false;
 
       if (targetUrl) {
-        // Passing "noopener" makes window.open return null even on success, which
-        // would wrongly report a blocked popup. Open, then sever the opener link.
         const openedWindow = window.open(targetUrl, '_blank');
         if (openedWindow) {
           openedWindow.opener = null;
@@ -168,13 +164,12 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
   const resultIsEmail = handoffResult?.kind === 'EMAIL';
 
   return (
-    <div className="space-y-4 pt-3 border-t border-slate-100">
-      {/* Explicit Approval Checkbox */}
+    <div className="space-y-4 pt-4 border-t border-line">
       <div
-        className={`rounded-lg border-2 p-3.5 sm:p-4 flex items-start gap-3 transition-colors ${
+        className={`rounded-xl border p-4 flex items-start gap-3 transition-colors ${
           userApproved
-            ? 'border-brand-200 bg-brand-50/20'
-            : 'border-slate-200 bg-white'
+            ? 'border-accent bg-accent-soft'
+            : 'border-line-strong bg-surface'
         }`}
       >
         <input
@@ -184,26 +179,25 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
           disabled={isSubmitting}
           onChange={(e) => setUserApproved(e.target.checked)}
           aria-required="true"
-          className="mt-0.5 h-4 w-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300 shrink-0"
+          className="mt-1 h-4 w-4 rounded border-line-strong accent-ink shrink-0"
         />
         <label
           htmlFor="handoff-approval-checkbox"
-          className="text-xs text-slate-700 leading-relaxed cursor-pointer select-none min-w-0"
+          className="text-sm text-ink-2 leading-relaxed cursor-pointer select-none min-w-0"
         >
-          <span className="font-semibold text-slate-900 block">
+          <span className="font-semibold text-ink block">
             I approve this complaint text and destination{' '}
-            <span className="text-rose-500" aria-hidden="true">*</span>
+            <span className="text-danger" aria-hidden="true">*</span>
           </span>
-          <span className="text-slate-500 block mt-0.5">
+          <span className="text-xs text-ink-muted block mt-0.5">
             Opening Gmail or a portal does not send anything automatically. You complete the final step yourself.
           </span>
         </label>
       </div>
 
-      {/* Validation hints when approval is checked or button cannot enable */}
       {!selectedOption && (
-        <p className="text-xs text-slate-600 flex items-center gap-1.5">
-          <Info className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+        <p className="text-xs text-ink-muted flex items-center gap-1.5">
+          <Info className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
           <span>Select a destination above before opening.</span>
         </p>
       )}
@@ -213,13 +207,12 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
           type="error"
           title="Could Not Open Handoff"
           onDismiss={() => setErrorMsg(null)}
-          className="text-xs"
+          className="text-xs sm:text-sm"
         >
           <p>{errorMsg}</p>
         </Alert>
       )}
 
-      {/* Primary Handoff Action */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <Button
           type="button"
@@ -245,26 +238,25 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
         </span>
       </div>
 
-      {/* Truthful Post-Open Guidance */}
       {handoffResult && (
         <div
           role="status"
           aria-live="polite"
-          className="rounded-xl border border-sky-200 bg-sky-50/80 p-4 space-y-3 text-xs text-sky-950"
+          className="animate-panel-enter rounded-xl border border-info/30 bg-info-soft p-4 space-y-3 text-xs sm:text-sm text-ink"
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-sky-300 font-semibold text-sky-900">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border border-info/35 font-semibold text-info text-xs">
               {resultIsEmail
                 ? 'Compose opened — not sent yet'
                 : 'Portal opened — submit it there'}
             </span>
           </div>
 
-          <p className="leading-relaxed break-words">{handoffResult.next_step}</p>
+          <p className="leading-relaxed break-words text-ink-2">{handoffResult.next_step}</p>
 
-          <div className="rounded-lg border border-sky-200 bg-white/90 p-3 flex items-start gap-2 text-sky-950">
+          <div className="rounded-lg border border-info/25 bg-surface p-3 flex items-start gap-2 text-ink">
             <Paperclip
-              className="w-4 h-4 text-sky-700 shrink-0 mt-0.5"
+              className="w-4 h-4 text-info shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <p className="leading-relaxed font-medium break-words">
@@ -273,9 +265,9 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
           </div>
 
           {popupBlocked && resultTargetUrl && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50/90 p-3 flex items-start gap-2 text-amber-950">
+            <div className="rounded-lg border border-warning/35 bg-warning-soft p-3 flex items-start gap-2 text-ink">
               <AlertTriangle
-                className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                className="w-4 h-4 text-warning shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <div className="space-y-1 min-w-0">
@@ -286,7 +278,7 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
                   href={resultTargetUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 font-semibold text-brand-800 underline hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
+                  className="inline-flex items-center gap-1.5 font-semibold text-ink underline hover-underline-link rounded"
                 >
                   <span>
                     {resultIsEmail
@@ -307,12 +299,12 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
               onClick={handleCopyResultText}
               leftIcon={
                 copyState === 'copied' ? (
-                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Check className="w-4 h-4 text-success" aria-hidden="true" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Copy className="w-4 h-4" aria-hidden="true" />
                 )
               }
-              className="w-full sm:w-auto text-xs"
+              className="w-full sm:w-auto"
             >
               {copyState === 'copied'
                 ? 'Copied complaint text'
@@ -322,9 +314,9 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
             {resultIsEmail && handoffResult.fallback_url && (
               <a
                 href={handoffResult.fallback_url}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-800 underline hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-ink-2 underline hover-underline-link rounded"
               >
-                <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Use my default email app instead</span>
               </a>
             )}
@@ -333,7 +325,7 @@ export const HandoffActions: React.FC<HandoffActionsProps> = ({
               role="status"
               aria-live="polite"
               className={
-                copyState === 'failed' ? 'text-xs text-rose-700' : 'sr-only'
+                copyState === 'failed' ? 'text-xs text-danger' : 'sr-only'
               }
             >
               {copyState === 'copied' && 'Complaint text copied to clipboard.'}

@@ -107,45 +107,47 @@ export function drawShareCard(
   const handlesLine = lines.length === 5 ? lines[3] : null;
   const footerLine = lines[lines.length - 1];
 
-  // Calm dark slate civic background
-  ctx.fillStyle = '#0f172a';
+  // Clean white civic alert background
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, SHARE_CARD_SIZE, SHARE_CARD_SIZE);
 
-  // Inner card panel
-  ctx.fillStyle = '#1e293b';
+  // Subtle inner card surface with crisp border rule
+  ctx.fillStyle = '#E2E5EA';
+  ctx.fillRect(45, 45, SHARE_CARD_SIZE - 90, SHARE_CARD_SIZE - 90);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(48, 48, SHARE_CARD_SIZE - 96, SHARE_CARD_SIZE - 96);
 
-  // Top emerald accent bar
-  ctx.fillStyle = '#10b981';
-  ctx.fillRect(48, 48, SHARE_CARD_SIZE - 96, 18);
+  // Top signal-red accent bar
+  ctx.fillStyle = '#D62839';
+  ctx.fillRect(48, 48, SHARE_CARD_SIZE - 96, 20);
 
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
 
   // Eyebrow
-  ctx.fillStyle = '#6ee7b7';
-  ctx.font = '600 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText(eyebrow, padding, 130);
+  ctx.fillStyle = '#59616E';
+  ctx.font = '600 26px "Inter Variable", system-ui, sans-serif';
+  ctx.fillText(eyebrow, padding, 134);
 
   // Category headline
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 66px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#111418';
+  ctx.font = '700 68px "Archivo Variable", "Inter Variable", system-ui, sans-serif';
   const categoryLines = wrapText(ctx, categoryLine, maxWidth, 3);
-  let y = 215;
+  let y = 212;
   categoryLines.forEach((line) => {
     ctx.fillText(line, padding, y);
-    y += 82;
+    y += 86;
   });
 
   // Broad locality
-  y = Math.max(y + 44, 490);
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '500 26px system-ui, -apple-system, sans-serif';
+  y = Math.max(y + 44, 500);
+  ctx.fillStyle = '#59616E';
+  ctx.font = '600 24px "Inter Variable", system-ui, sans-serif';
   ctx.fillText('REPORTED AREA', padding, y);
   y += 42;
 
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '600 44px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#2A2F38';
+  ctx.font = '600 44px "Inter Variable", system-ui, sans-serif';
   const localityLines = wrapText(ctx, localityLine, maxWidth, 2);
   localityLines.forEach((line) => {
     ctx.fillText(line, padding, y);
@@ -154,8 +156,8 @@ export function drawShareCard(
 
   // Tagged handles (when present)
   if (handlesLine) {
-    y = Math.max(y + 48, 700);
-    ctx.fillStyle = '#6ee7b7';
+    y = Math.max(y + 46, 700);
+    ctx.fillStyle = '#B01E2E';
     ctx.font = '600 34px ui-monospace, SFMono-Regular, Menlo, monospace';
     const handleLines = wrapText(ctx, handlesLine, maxWidth, 2);
     handleLines.forEach((line) => {
@@ -164,14 +166,14 @@ export function drawShareCard(
     });
   }
 
-  // Divider
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(padding, 895, maxWidth, 2);
+  // Divider rule
+  ctx.fillStyle = '#E2E5EA';
+  ctx.fillRect(padding, 892, maxWidth, 2);
 
   // Footer attribution
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '500 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText(footerLine, padding, 928);
+  ctx.fillStyle = '#59616E';
+  ctx.font = '500 28px "Inter Variable", system-ui, sans-serif';
+  ctx.fillText(footerLine, padding, 926);
 
   return true;
 }

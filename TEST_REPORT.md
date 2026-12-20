@@ -852,3 +852,19 @@ npm run typecheck -> 0 errors (after access_token type fix)
 npm test          -> 10 files, 108 passed
 npm run build     -> passed
 ```
+
+## FE-11 verification (2026-12-20, Claude Code)
+```text
+npm run typecheck -> 0 errors
+npm test          -> 10 files, 108 passed (after restoring the lookup status label)
+npm run build     -> passed
+```
+Visual: 1440px landing screenshot reviewed. Mobile not reliably capturable headlessly; check on a real phone.
+
+## FE-12 verification (2026-12-20, Claude Code)
+```text
+npm run typecheck -> 0 errors
+npm test          -> 10 files, 108 passed
+npm run build     -> passed
+```
+Visual: landing at 1440px and 500px reviewed; no overflow.

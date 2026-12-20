@@ -17,7 +17,6 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ file, onChange, error 
   const [clientError, setClientError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  // Update preview when file changes
   React.useEffect(() => {
     if (!file) {
       setPreviewUrl(null);
@@ -75,12 +74,11 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ file, onChange, error 
   const activeError = clientError || error;
 
   return (
-    <div className="space-y-2">
-      <label className="block text-sm font-semibold text-slate-800">
-        Incident Evidence Photograph <span className="text-rose-500">*</span>
+    <div className="space-y-2.5">
+      <label className="block text-sm font-semibold text-ink">
+        Incident Evidence Photograph <span className="text-danger" aria-hidden="true">*</span>
       </label>
 
-      {/* Hidden native input */}
       <input
         ref={inputRef}
         type="file"
@@ -92,7 +90,6 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ file, onChange, error 
       />
 
       {!previewUrl ? (
-        /* Upload Dropzone */
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -109,79 +106,75 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({ file, onChange, error 
               inputRef.current?.click();
             }
           }}
-          className={`border-2 border-dashed rounded-xl p-6 sm:p-8 text-center cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 select-none ${
+          className={`btn-press border-2 border-dashed rounded-xl p-6 sm:p-8 text-center cursor-pointer select-none ${
             dragOver
-              ? 'border-brand-500 bg-brand-50/50'
+              ? 'border-accent bg-accent-soft'
               : activeError
-              ? 'border-rose-300 bg-rose-50/30 hover:border-rose-400'
-              : 'border-slate-300 hover:border-brand-500 bg-slate-50/50 hover:bg-white'
+              ? 'border-danger bg-danger-soft'
+              : 'border-line-strong bg-surface hover-surface'
           }`}
         >
-          <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-brand-50 text-brand-700 flex items-center justify-center border border-brand-100">
-            <UploadCloud className="w-6 h-6" />
+          <div className="w-12 h-12 mx-auto mb-3 rounded-lg bg-paper-sunken text-ink flex items-center justify-center border border-line">
+            <UploadCloud className="w-6 h-6" aria-hidden="true" />
           </div>
-          <p className="text-sm font-medium text-slate-800">
-            Click to upload or drag & drop photo
+          <p className="text-sm font-medium text-ink">
+            Click to upload or drag &amp; drop photo
           </p>
-          <p id="upload-help-text" className="text-xs text-slate-500 mt-1">
+          <p id="upload-help-text" className="text-xs text-ink-muted mt-1">
             Clear photo of smoke, burning waste, or garbage pile (JPEG, PNG, WebP up to 8 MB)
           </p>
           <div className="mt-4">
-            <span className="inline-flex items-center text-xs font-semibold text-brand-700 bg-white border border-slate-200 px-3 py-1.5 rounded-md shadow-2xs">
+            <span className="inline-flex items-center min-h-[36px] text-xs font-medium text-ink bg-paper-sunken border border-line-strong px-3.5 py-1.5 rounded-lg">
               Select Photo from Device
             </span>
           </div>
         </div>
       ) : (
-        /* Image Preview Box */
-        <div className="relative border border-slate-200 rounded-xl overflow-hidden bg-slate-900 group">
-          <div className="aspect-video sm:aspect-2/1 w-full flex items-center justify-center overflow-hidden bg-black/40">
+        <div className="border border-line rounded-xl overflow-hidden bg-surface">
+          <div className="w-full flex items-center justify-center overflow-hidden bg-paper-sunken p-2">
             <img
               src={previewUrl}
               alt="Incident evidence preview"
-              className="max-h-72 w-full object-contain"
+              className="evidence-frame max-h-72 w-full object-contain bg-ink"
             />
           </div>
 
-          {/* Overlay badge with file specs */}
-          <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-3 sm:p-4 text-white flex items-center justify-between">
-            <div className="flex items-center gap-2 truncate pr-2">
-              <ImageIcon className="w-4 h-4 text-brand-400 shrink-0" />
-              <div className="text-xs truncate">
-                <p className="font-medium truncate">{file?.name}</p>
-                <p className="text-slate-300 text-[11px]">
+          <div className="p-3 sm:p-4 border-t border-line flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ImageIcon className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
+              <div className="text-xs min-w-0">
+                <p className="font-medium text-ink truncate">{file?.name}</p>
+                <p className="text-ink-muted tabular-nums">
                   {file ? `${(file.size / (1024 * 1024)).toFixed(2)} MB · ${file.type.split('/')[1].toUpperCase()}` : ''}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => inputRef.current?.click()}
-                className="bg-white/90 text-slate-900 text-xs py-1 px-2.5 hover:bg-white"
               >
                 Change
               </Button>
               <button
                 type="button"
                 onClick={handleRemove}
-                className="p-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white transition-colors"
+                className="btn-press min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-danger/35 bg-danger-soft text-danger"
                 aria-label="Remove uploaded image"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Error display */}
       {activeError && (
-        <p className="text-xs text-rose-600 flex items-center gap-1.5 font-medium mt-1">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <p role="alert" className="text-xs text-danger flex items-center gap-1.5 font-medium mt-1">
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{activeError}</span>
         </p>
       )}

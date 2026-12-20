@@ -97,7 +97,6 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
     } catch {
       ok = false;
     }
-    // Never claim a copy that did not happen.
     setCopyState(ok ? 'copied' : 'failed');
     setTimeout(() => setCopyState('idle'), 4000);
   };
@@ -133,44 +132,39 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
       : null;
 
   return (
-    <Card className={`p-4 sm:p-6 border-slate-200/90 bg-white space-y-5 ${className}`}>
-      {/* Header */}
-      <div className="pb-4 border-b border-slate-100 space-y-1">
+    <Card className={`p-5 sm:p-6 space-y-5 ${className}`}>
+      <div className="pb-4 border-b border-line space-y-1.5">
         <div className="flex flex-wrap items-center gap-2 mb-1">
-          <span className="p-1 rounded bg-brand-50 text-brand-700 inline-flex">
-            <FileText className="w-4 h-4" aria-hidden="true" />
-          </span>
+          <FileText className="w-4 h-4 text-ink-2" aria-hidden="true" />
           <Badge variant="neutral" size="sm">Draft Preview</Badge>
-          <Badge variant="brand" size="sm">
+          <Badge variant="accent" size="sm">
             {formatIncidentCategory(draftResponse.reviewed_category)}
           </Badge>
         </div>
-        <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+        <h2 className="font-display font-bold text-xl sm:text-2xl text-ink tracking-tight">
           Complaint Draft Preview
         </h2>
-        <p className="text-xs sm:text-sm text-slate-600">
+        <p className="text-xs sm:text-sm text-ink-2 max-w-[60ch]">
           Review and edit the draft text below. Your edits are kept on this page only and are not saved.
-          <span className="block font-mono text-[11px] text-slate-400 mt-0.5 break-all">
+          <span className="block font-mono text-xs text-ink-muted mt-0.5 break-all tabular-nums">
             Ref: {draftResponse.reference}
           </span>
         </p>
       </div>
 
-      {/* Prominent Disclaimer */}
       <div
         role="note"
-        className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 sm:p-4 flex items-start gap-2.5 text-xs text-amber-950"
+        className="rounded-xl border border-warning/35 bg-warning-soft p-4 flex items-start gap-2.5 text-xs sm:text-sm text-ink"
       >
-        <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+        <ShieldAlert className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
         <p className="leading-relaxed font-medium break-words">
           {draftResponse.disclaimer}
         </p>
       </div>
 
-      {/* Routing Suggestion / Manual Review Notice */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5 text-xs">
+      <div className="rounded-xl border border-line bg-paper-sunken p-4 space-y-2.5 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
+          <span className="text-xs font-medium text-ink-muted uppercase tracking-[0.06em]">
             Routing Information
           </span>
           <Badge variant={needsManualReview ? 'warning' : 'info'} size="sm">
@@ -178,13 +172,13 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
           </Badge>
         </div>
 
-        <p className="text-slate-700 leading-relaxed break-words">
+        <p className="text-ink-2 text-xs sm:text-sm leading-relaxed break-words">
           {draftResponse.route.reason}
         </p>
 
         {needsManualReview && (
-          <div className="rounded-lg border border-slate-200 bg-white p-3 flex items-start gap-2 text-slate-700">
-            <Info className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="rounded-lg border border-line bg-surface p-3 flex items-start gap-2 text-ink-2 text-xs sm:text-sm">
+            <Info className="w-4 h-4 text-ink-muted shrink-0 mt-0.5" aria-hidden="true" />
             <p className="leading-relaxed">
               No destination is suggested for this report. Please review any available options below and choose the destination yourself.
             </p>
@@ -192,13 +186,12 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
         )}
       </div>
 
-      {/* Destination Selector */}
       {hasChannels ? (
         <fieldset className="space-y-2.5">
-          <legend className="text-sm font-semibold text-slate-800">
+          <legend className="text-sm font-semibold text-ink">
             Choose a destination
           </legend>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-muted">
             Select where you intend to file this complaint. Listing a destination does not imply government affiliation or endorsement.
           </p>
           <div className="space-y-2 pt-1">
@@ -211,8 +204,8 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
                   htmlFor={inputId}
                   className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${
                     isSelected
-                      ? 'border-brand-400 bg-brand-50/30'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-line bg-surface hover-surface'
                   }`}
                 >
                   <input
@@ -222,11 +215,11 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
                     value={option.contact_id}
                     checked={isSelected}
                     onChange={() => setSelectedContactId(option.contact_id)}
-                    className="mt-0.5 h-4 w-4 text-brand-600 focus:ring-brand-500 border-slate-300 shrink-0"
+                    className="mt-1 h-4 w-4 accent-ink shrink-0"
                   />
-                  <div className="min-w-0 flex-1 space-y-1 text-xs">
+                  <div className="min-w-0 flex-1 space-y-1 text-sm">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-ink">
                         {option.label}
                       </span>
                       <Badge variant="neutral" size="sm">
@@ -236,7 +229,7 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
                         <Badge variant="info" size="sm">Suggested</Badge>
                       )}
                     </div>
-                    <p className="font-mono text-[11px] text-slate-600 break-all">
+                    <p className="font-mono text-xs text-ink-muted break-all">
                       {option.destination}
                     </p>
                   </div>
@@ -248,30 +241,27 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
       ) : (
         <div
           role="status"
-          className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 flex items-start gap-2.5"
+          className="rounded-xl border border-line bg-paper-sunken p-4 text-sm text-ink-2 flex items-start gap-2.5"
         >
-          <AlertTriangle className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
+          <AlertTriangle className="w-4 h-4 text-ink-muted shrink-0 mt-0.5" aria-hidden="true" />
           <p>No verified destinations are configured yet.</p>
         </div>
       )}
 
-      {/* Editable Subject & Body */}
       <div className="space-y-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <label
               htmlFor="complaint-subject"
-              className="block text-sm font-semibold text-slate-800"
+              className="block text-sm font-semibold text-ink"
             >
               Complaint Subject
             </label>
             <span
-              className={`text-xs font-mono ${
+              className={`text-xs font-mono tabular-nums ${
                 trimmedSubjectLength > SUBJECT_MAX_CHARS
-                  ? 'text-rose-600 font-bold'
-                  : trimmedSubjectLength < SUBJECT_MIN_CHARS
-                  ? 'text-slate-400'
-                  : 'text-slate-500'
+                  ? 'text-danger font-semibold'
+                  : 'text-ink-muted'
               }`}
             >
               {trimmedSubjectLength}/{SUBJECT_MAX_CHARS} chars
@@ -284,17 +274,17 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
             onChange={(e) => setSubject(e.target.value)}
             aria-invalid={Boolean(subjectError) || undefined}
             aria-describedby={subjectError ? 'complaint-subject-error' : undefined}
-            className={`w-full px-3.5 py-2.5 text-sm rounded-lg border bg-white focus:ring-1 ${
+            className={`w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-lg border bg-surface text-ink ${
               subjectError
-                ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500'
-                : 'border-slate-300 focus:border-brand-500 focus:ring-brand-500'
+                ? 'border-danger bg-danger-soft/40'
+                : 'border-line-strong'
             }`}
           />
           {subjectError && (
             <p
               id="complaint-subject-error"
               role="alert"
-              className="text-xs text-rose-600 mt-1 font-medium"
+              className="text-xs text-danger mt-1.5 font-medium"
             >
               {subjectError}
             </p>
@@ -302,20 +292,18 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
         </div>
 
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <label
               htmlFor="complaint-body"
-              className="block text-sm font-semibold text-slate-800"
+              className="block text-sm font-semibold text-ink"
             >
               Complaint Body
             </label>
             <span
-              className={`text-xs font-mono ${
+              className={`text-xs font-mono tabular-nums ${
                 trimmedBodyLength > BODY_MAX_CHARS
-                  ? 'text-rose-600 font-bold'
-                  : trimmedBodyLength < BODY_MIN_CHARS
-                  ? 'text-slate-400'
-                  : 'text-slate-500'
+                  ? 'text-danger font-semibold'
+                  : 'text-ink-muted'
               }`}
             >
               {trimmedBodyLength}/{BODY_MAX_CHARS} chars
@@ -328,17 +316,17 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
             onChange={(e) => setBody(e.target.value)}
             aria-invalid={Boolean(bodyError) || undefined}
             aria-describedby={bodyError ? 'complaint-body-error' : undefined}
-            className={`w-full px-3.5 py-2.5 text-sm rounded-lg border bg-white focus:ring-1 font-sans leading-relaxed ${
+            className={`w-full px-3.5 py-2.5 text-base rounded-lg border bg-surface text-ink font-sans leading-relaxed ${
               bodyError
-                ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500'
-                : 'border-slate-300 focus:border-brand-500 focus:ring-brand-500'
+                ? 'border-danger bg-danger-soft/40'
+                : 'border-line-strong'
             }`}
           />
           {bodyError && (
             <p
               id="complaint-body-error"
               role="alert"
-              className="text-xs text-rose-600 mt-1 font-medium"
+              className="text-xs text-danger mt-1.5 font-medium"
             >
               {bodyError}
             </p>
@@ -346,12 +334,11 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
         </div>
       </div>
 
-      {/* Contact Details Status */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-paper-sunken px-3.5 py-2.5 text-xs sm:text-sm text-ink-2">
         {draftResponse.contact_included ? (
-          <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+          <UserCheck className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
         ) : (
-          <UserX className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+          <UserX className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
         )}
         <span>
           {draftResponse.contact_included
@@ -360,18 +347,16 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
         </span>
       </div>
 
-      {/* Prominent Attachment Instruction */}
       <div
         role="note"
-        className="rounded-xl border border-sky-200 bg-sky-50/80 p-3.5 sm:p-4 flex items-start gap-2.5 text-xs text-sky-950"
+        className="rounded-xl border border-info/30 bg-info-soft p-4 flex items-start gap-2.5 text-xs sm:text-sm text-ink"
       >
-        <Paperclip className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" aria-hidden="true" />
+        <Paperclip className="w-4 h-4 text-info shrink-0 mt-0.5" aria-hidden="true" />
         <p className="leading-relaxed font-medium break-words">
           {draftResponse.attachment_instruction}
         </p>
       </div>
 
-      {/* Manual Handoff Approval & Open Action (FE-3) */}
       {canRenderHandoff && reportId && onHandoffCreated && (
         <HandoffActions
           reportId={reportId}
@@ -384,8 +369,7 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
         />
       )}
 
-      {/* Actions: Copy complaint text (hidden once HandoffActions displays its copy button) & Edit review */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2 border-t border-slate-100">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-3 border-t border-line">
         {!hasHandoffResult && (
           <Button
             type="button"
@@ -405,7 +389,7 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
 
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="md"
           onClick={onEditReview}
           leftIcon={<ArrowLeft className="w-4 h-4" aria-hidden="true" />}
@@ -418,7 +402,7 @@ export const ComplaintPreview: React.FC<ComplaintPreviewProps> = ({
           <span
             role="status"
             aria-live="polite"
-            className={copyState === 'failed' ? 'text-xs text-rose-700' : 'sr-only'}
+            className={copyState === 'failed' ? 'text-xs text-danger' : 'sr-only'}
           >
             {copyState === 'copied' && 'Complaint text copied to clipboard.'}
             {copyState === 'failed' &&

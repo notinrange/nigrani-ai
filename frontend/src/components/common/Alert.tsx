@@ -21,28 +21,28 @@ const alertConfig: Record<
   }
 > = {
   info: {
-    container: 'bg-sky-50 border-sky-200 text-sky-900',
-    icon: <Info className="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />,
-    titleColor: 'text-sky-900',
-    bodyColor: 'text-sky-800',
+    container: 'bg-info-soft border-info/30 text-ink',
+    icon: <Info className="w-5 h-5 text-info shrink-0 mt-0.5" aria-hidden="true" />,
+    titleColor: 'text-ink',
+    bodyColor: 'text-ink-2',
   },
   warning: {
-    container: 'bg-amber-50 border-amber-200 text-amber-900',
-    icon: <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />,
-    titleColor: 'text-amber-900',
-    bodyColor: 'text-amber-800',
+    container: 'bg-warning-soft border-warning/35 text-ink',
+    icon: <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" aria-hidden="true" />,
+    titleColor: 'text-ink',
+    bodyColor: 'text-ink-2',
   },
   error: {
-    container: 'bg-rose-50 border-rose-200 text-rose-900',
-    icon: <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />,
-    titleColor: 'text-rose-900',
-    bodyColor: 'text-rose-800',
+    container: 'bg-danger-soft border-danger/35 text-ink',
+    icon: <AlertCircle className="w-5 h-5 text-danger shrink-0 mt-0.5" aria-hidden="true" />,
+    titleColor: 'text-danger',
+    bodyColor: 'text-ink',
   },
   success: {
-    container: 'bg-emerald-50 border-emerald-200 text-emerald-900',
-    icon: <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />,
-    titleColor: 'text-emerald-900',
-    bodyColor: 'text-emerald-800',
+    container: 'bg-success-soft border-success/35 text-ink',
+    icon: <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" aria-hidden="true" />,
+    titleColor: 'text-success',
+    bodyColor: 'text-ink',
   },
 };
 
@@ -54,7 +54,6 @@ export const Alert: React.FC<AlertProps> = ({
   className = '',
 }) => {
   const config = alertConfig[type];
-
   const isUrgent = type === 'error' || type === 'warning';
 
   return (
@@ -62,7 +61,7 @@ export const Alert: React.FC<AlertProps> = ({
       role={isUrgent ? 'alert' : 'status'}
       aria-live={isUrgent ? 'assertive' : 'polite'}
       aria-atomic="true"
-      className={`p-4 rounded-xl border flex items-start gap-3.5 ${config.container} ${className}`}
+      className={`animate-panel-enter p-4 rounded-xl border flex items-start gap-3 ${config.container} ${className}`}
     >
       {config.icon}
       <div className="flex-1 min-w-0 text-sm leading-relaxed break-words">
@@ -74,7 +73,7 @@ export const Alert: React.FC<AlertProps> = ({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss alert"
-          className="text-slate-400 hover:text-slate-600 rounded-lg p-1 shrink-0 transition-colors"
+          className="btn-press min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-ink-muted hover-surface rounded-lg p-1 shrink-0"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>

@@ -1,6 +1,5 @@
 import React from 'react';
-import { User, ChevronDown, ChevronUp } from 'lucide-react';
-import { Card } from '../common/Card';
+import { User, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 
 export interface ReportContactFieldsetProps {
   isOpen: boolean;
@@ -30,43 +29,43 @@ export const ReportContactFieldset: React.FC<ReportContactFieldsetProps> = ({
   onIncludeContactChange,
 }) => {
   return (
-    <Card className="overflow-hidden">
+    <div className="border border-line rounded-xl overflow-hidden bg-surface">
       <button
         type="button"
         onClick={onToggle}
-        className="w-full p-4 sm:p-5 flex items-center justify-between text-left bg-slate-50/60 hover:bg-slate-100/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+        className="btn-press w-full min-h-[52px] px-4 py-3.5 sm:px-5 flex items-center justify-between text-left bg-paper-sunken hover-surface"
         aria-expanded={isOpen}
         aria-controls="optional-contact-fields"
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <User className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 min-w-0">
+          <User className="w-4 h-4 text-ink-2 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <span className="text-sm font-semibold text-slate-800">
+            <span className="text-sm font-semibold text-ink">
               Contact Information
             </span>
-            <span className="text-xs font-normal text-slate-500 ml-2">(Optional)</span>
+            <span className="text-xs font-normal text-ink-muted ml-2">(Optional)</span>
           </div>
         </div>
         {isOpen ? (
-          <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+          <ChevronUp className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
         ) : (
-          <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+          <ChevronDown className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
         )}
       </button>
 
       {isOpen && (
         <fieldset
           id="optional-contact-fields"
-          className="p-4 sm:p-6 border-t border-slate-200/80 space-y-4 bg-white"
+          className="animate-panel-enter p-4 sm:p-5 border-t border-line space-y-4 bg-surface"
         >
           <legend className="sr-only">Optional Contact Information</legend>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-muted leading-relaxed">
             You can submit anonymously. Providing contact details is optional and helpful if officials need to call you for directions.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="min-w-0">
-              <label htmlFor="contact-name" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="contact-name" className="block text-sm font-medium text-ink-2 mb-1.5">
                 Your Name (Optional)
               </label>
               <input
@@ -76,12 +75,12 @@ export const ReportContactFieldset: React.FC<ReportContactFieldsetProps> = ({
                 value={contactName}
                 onChange={(e) => onContactNameChange(e.target.value)}
                 placeholder="e.g., Resident"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:border-brand-500"
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-lg border border-line-strong bg-surface text-ink placeholder:text-ink-muted/70"
               />
             </div>
 
             <div className="min-w-0">
-              <label htmlFor="contact-phone" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="contact-phone" className="block text-sm font-medium text-ink-2 mb-1.5">
                 Phone Number (Optional)
               </label>
               <input
@@ -93,20 +92,21 @@ export const ReportContactFieldset: React.FC<ReportContactFieldsetProps> = ({
                 placeholder="10-digit mobile"
                 aria-invalid={Boolean(errors.contact_phone) || undefined}
                 aria-describedby={errors.contact_phone ? 'contact-phone-error' : undefined}
-                className={`w-full px-3 py-2 text-sm rounded-lg border ${
-                  errors.contact_phone ? 'border-rose-300' : 'border-slate-300'
-                } focus:border-brand-500`}
+                className={`w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-lg border bg-surface text-ink placeholder:text-ink-muted/70 ${
+                  errors.contact_phone ? 'border-danger bg-danger-soft/40' : 'border-line-strong'
+                }`}
               />
               {errors.contact_phone && (
-                <p id="contact-phone-error" role="alert" className="text-xs text-rose-600 mt-1">
-                  {errors.contact_phone}
+                <p id="contact-phone-error" role="alert" className="text-xs text-danger mt-1.5 flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{errors.contact_phone}</span>
                 </p>
               )}
             </div>
           </div>
 
           <div className="min-w-0">
-            <label htmlFor="contact-email" className="block text-xs font-medium text-slate-700 mb-1">
+            <label htmlFor="contact-email" className="block text-sm font-medium text-ink-2 mb-1.5">
               Email Address (Optional)
             </label>
             <input
@@ -118,37 +118,37 @@ export const ReportContactFieldset: React.FC<ReportContactFieldsetProps> = ({
               placeholder="name@example.com"
               aria-invalid={Boolean(errors.contact_email) || undefined}
               aria-describedby={errors.contact_email ? 'contact-email-error' : undefined}
-              className={`w-full px-3 py-2 text-sm rounded-lg border ${
-                errors.contact_email ? 'border-rose-300' : 'border-slate-300'
-              } focus:border-brand-500`}
+              className={`w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-lg border bg-surface text-ink placeholder:text-ink-muted/70 ${
+                errors.contact_email ? 'border-danger bg-danger-soft/40' : 'border-line-strong'
+              }`}
             />
             {errors.contact_email && (
-              <p id="contact-email-error" role="alert" className="text-xs text-rose-600 mt-1">
-                {errors.contact_email}
+              <p id="contact-email-error" role="alert" className="text-xs text-danger mt-1.5 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{errors.contact_email}</span>
               </p>
             )}
           </div>
 
-          {/* Include Contact in Complaint Toggle (Default OFF) */}
-          <div className="pt-2 border-t border-slate-100 flex items-start gap-3">
+          <div className="pt-3 border-t border-line flex items-start gap-3">
             <input
               id="include-contact-toggle"
               type="checkbox"
               checked={includeContactInComplaint}
               onChange={(e) => onIncludeContactChange(e.target.checked)}
-              className="mt-1 h-4 w-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300 shrink-0"
+              className="mt-1 h-4 w-4 rounded border-line-strong accent-ink shrink-0"
             />
-            <label htmlFor="include-contact-toggle" className="text-xs text-slate-700 cursor-pointer min-w-0">
-              <span className="font-semibold block text-slate-800">
+            <label htmlFor="include-contact-toggle" className="text-sm text-ink-2 cursor-pointer min-w-0">
+              <span className="font-semibold block text-ink">
                 Include my contact details in the generated official complaint
               </span>
-              <span className="text-slate-500 block mt-0.5">
+              <span className="text-xs text-ink-muted block mt-0.5 leading-relaxed">
                 Default is off. If enabled, officials can see your contact info to coordinate verification. Your details will never be used in public social drafts.
               </span>
             </label>
           </div>
         </fieldset>
       )}
-    </Card>
+    </div>
   );
 };

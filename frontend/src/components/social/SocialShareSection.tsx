@@ -82,8 +82,6 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 }
 
 function openExternalSafely(url: string): boolean {
-  // Passing "noopener" makes window.open return null even on success, which
-  // would wrongly report a blocked popup. Open, then sever the opener link.
   const openedWindow = window.open(url, '_blank');
   if (openedWindow) {
     openedWindow.opener = null;
@@ -144,8 +142,6 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     }
   }, [shareCardInput]);
 
-  // Prepare the share card file ahead of the tap: Safari only allows
-  // navigator.share() directly inside the user's click, with no awaits before it.
   const [cardFile, setCardFile] = useState<File | null>(null);
   useEffect(() => {
     setCardFile(null);
@@ -244,9 +240,6 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
   ) => {
     if (!draft) return;
 
-    // Start the clipboard write while this page still has focus (browsers reject it
-    // once the new tab takes focus), then open synchronously so popup blockers keep
-    // the user activation. Await the copy result afterwards.
     const copyPromise = copyTextToClipboard(draft.text);
     const opened = openExternalSafely(targetUrl);
     if (opened) {
@@ -271,7 +264,6 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     setCardError(null);
     setIsSharingNative(true);
 
-    // Start the copy and open the share sheet in the same tick as the tap.
     const copyPromise = copyTextToClipboard(draft.text).then((copiedOk) => {
       if (copiedOk) {
         setCopyState('copied_paste');
@@ -296,10 +288,8 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
         'name' in err &&
         (err as { name?: unknown }).name === 'AbortError';
       if (isAbort) {
-        // User cancelled the native share sheet; stay silent.
         return;
       }
-      // Fall back to step 1 (open X share_url or first authority profile page + copy status).
       const fallbackUrl =
         draft.platform === 'X'
           ? draft.share_url
@@ -340,13 +330,16 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
     try {
       const blob = await generateShareCardBlob(shareCardInput);
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = SHARE_CARD_FILENAME;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = SHARE_CARD_FILENAME;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     } catch (err: unknown) {
       setCardError(
         err instanceof Error
@@ -383,13 +376,10 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
       : [];
 
   return (
-    <Card className={`p-4 sm:p-6 border-slate-300 bg-slate-50/40 space-y-5 ${className}`}>
-      {/* Clearly separate section header */}
-      <div className="space-y-1.5 pb-4 border-b border-slate-200">
+    <Card className={`p-5 sm:p-6 bg-paper-sunken border-line-strong space-y-5 ${className}`}>
+      <div className="space-y-1.5 pb-4 border-b border-line">
         <div className="flex flex-wrap items-center gap-2 mb-1">
-          <span className="p-1 rounded bg-slate-200 text-slate-700 inline-flex">
-            <Megaphone className="w-4 h-4" aria-hidden="true" />
-          </span>
+          <Megaphone className="w-4 h-4 text-ink-2" aria-hidden="true" />
           <Badge variant="neutral" size="sm">Optional · Public</Badge>
           {draft && (
             <Badge variant="info" size="sm">
@@ -397,25 +387,24 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </Badge>
           )}
         </div>
-        <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+        <h2 className="font-display font-bold text-xl sm:text-2xl text-ink tracking-tight">
           Optional: public awareness post
         </h2>
-        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+        <p className="text-xs sm:text-sm text-ink-2 leading-relaxed max-w-[62ch]">
           Optional: post about this on your own social media account. Nigrani AI never posts for you. A social post is not an official complaint. Nigrani AI is independent and not affiliated with any government authority.
         </p>
       </div>
 
-      {/* Explicit public sharing scope */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-2 text-xs text-slate-700">
-        <p className="font-semibold text-slate-900 flex items-center gap-1.5">
-          <Lock className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
+      <div className="rounded-xl border border-line bg-surface p-4 space-y-2 text-xs sm:text-sm text-ink-2">
+        <p className="font-semibold text-ink flex items-center gap-1.5">
+          <Lock className="w-4 h-4 text-ink-2 shrink-0" aria-hidden="true" />
           <span>What goes into the draft</span>
         </p>
         <p className="leading-relaxed">
-          <strong>May include:</strong> broad area only and your reviewed summary with personal details removed.
+          <strong className="text-ink">May include:</strong> broad area only and your reviewed summary with personal details removed.
         </p>
-        <p className="leading-relaxed text-slate-600">
-          <strong>Never includes:</strong> your name, phone number, email address, landmark, exact location, or the photo.
+        <p className="leading-relaxed text-ink-muted">
+          <strong className="text-ink">Never includes:</strong> your name, phone number, email address, landmark, exact location, or the photo.
         </p>
       </div>
 
@@ -424,7 +413,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
           type="error"
           title="Could Not Prepare Post Draft"
           onDismiss={() => setErrorMsg(null)}
-          className="text-xs"
+          className="text-xs sm:text-sm"
         >
           <p>{errorMsg}</p>
         </Alert>
@@ -436,10 +425,9 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             {isSubmitting ? 'Preparing public awareness post draft, please wait.' : ''}
           </span>
 
-          {/* Platform choice (nothing preselected) */}
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-semibold text-slate-800">
-              Choose platform <span className="text-rose-500" aria-hidden="true">*</span>
+          <fieldset className="space-y-2.5">
+            <legend className="text-sm font-semibold text-ink">
+              Choose platform <span className="text-danger" aria-hidden="true">*</span>
             </legend>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
               {PLATFORM_OPTIONS.map((option) => {
@@ -449,10 +437,10 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
                   <label
                     key={option}
                     htmlFor={inputId}
-                    className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                    className={`min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors ${
                       isSelected
-                        ? 'border-brand-400 bg-brand-50/30'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-line bg-surface hover-surface'
                     }`}
                   >
                     <input
@@ -463,9 +451,9 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
                       checked={isSelected}
                       disabled={isSubmitting}
                       onChange={() => handlePlatformChange(option)}
-                      className="h-4 w-4 text-brand-600 focus:ring-brand-500 border-slate-300 shrink-0"
+                      className="h-4 w-4 accent-ink shrink-0"
                     />
-                    <span className="text-sm font-medium text-slate-900">
+                    <span className="text-sm font-medium text-ink">
                       {PLATFORM_LABELS[option]}
                     </span>
                   </label>
@@ -474,12 +462,11 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </div>
           </fieldset>
 
-          {/* Separate public-sharing consent checkbox (unchecked by default) */}
           <div
-            className={`rounded-lg border-2 p-3.5 sm:p-4 flex items-start gap-3 transition-colors ${
+            className={`rounded-xl border p-4 flex items-start gap-3 transition-colors ${
               consentPublicSharing
-                ? 'border-brand-200 bg-brand-50/20'
-                : 'border-slate-200 bg-white'
+                ? 'border-accent bg-accent-soft'
+                : 'border-line-strong bg-surface'
             }`}
           >
             <input
@@ -489,17 +476,17 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
               disabled={isSubmitting}
               onChange={(e) => setConsentPublicSharing(e.target.checked)}
               aria-required="true"
-              className="mt-0.5 h-4 w-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300 shrink-0"
+              className="mt-1 h-4 w-4 rounded border-line-strong accent-ink shrink-0"
             />
             <label
               htmlFor="public-sharing-consent-checkbox"
-              className="text-xs text-slate-700 leading-relaxed cursor-pointer select-none min-w-0"
+              className="text-sm text-ink-2 leading-relaxed cursor-pointer select-none min-w-0"
             >
-              <span className="font-semibold text-slate-900 block">
+              <span className="font-semibold text-ink block">
                 I understand this draft is for public sharing on my own social media account{' '}
-                <span className="text-rose-500" aria-hidden="true">*</span>
+                <span className="text-danger" aria-hidden="true">*</span>
               </span>
-              <span className="text-slate-500 block mt-0.5">
+              <span className="text-xs text-ink-muted block mt-0.5">
                 This choice is separate from AI analysis and private complaint preparation. Skipping this section keeps your report private.
               </span>
             </label>
@@ -517,43 +504,40 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
           </Button>
         </form>
       ) : (
-        <div role="region" aria-label="Social post draft preview" className="space-y-4">
-          {/* Platform, locality, and character count */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <div role="region" aria-label="Social post draft preview" className="animate-panel-enter space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-slate-900">
+              <span className="font-semibold text-ink">
                 Platform: {PLATFORM_LABELS[draft.platform]}
               </span>
               <span aria-hidden="true">·</span>
               <span>Broad area: {draft.public_locality}</span>
             </div>
-            <span className="font-mono text-slate-700">
+            <span className="font-mono text-ink-2 tabular-nums">
               {draft.character_limit !== null
                 ? `${draft.character_count} / ${draft.character_limit}`
                 : `${draft.character_count} characters`}
             </span>
           </div>
 
-          {/* Exact read-only post text preserving line breaks */}
           <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-800">
+            <span className="block text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
               Exact post draft text (read-only)
             </span>
             <pre
               ref={draftTextRef}
               aria-label="Social post draft text"
-              className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-900 font-sans leading-relaxed whitespace-pre-wrap break-words select-all"
+              className="rounded-xl border border-line-strong bg-surface p-4 text-sm text-ink font-sans leading-relaxed whitespace-pre-wrap break-words select-all"
             >
               {draft.text}
             </pre>
           </div>
 
-          {/* Copy / paste status feedback */}
           {copyState === 'copied_paste' && (
             <div
               role="status"
               aria-live="polite"
-              className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-900 font-medium"
+              className="animate-panel-enter rounded-lg border border-success/35 bg-success-soft px-3.5 py-2.5 text-xs sm:text-sm text-ink font-medium"
             >
               Text copied — paste it into your post (Ctrl+V or long-press → Paste)
             </div>
@@ -562,20 +546,19 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             <div
               role="alert"
               aria-live="assertive"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 font-medium"
+              className="animate-panel-enter rounded-lg border border-danger/35 bg-danger-soft px-3.5 py-2.5 text-xs sm:text-sm text-danger font-medium"
             >
               Copy failed. The text is selected above — press Ctrl+C or long-press to copy it manually.
             </div>
           )}
 
-          {/* Safe generated share card preview & download */}
           {shareCardInput && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+            <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
               <div className="space-y-0.5">
-                <h3 className="text-xs font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-ink">
                   Safe awareness image (optional)
                 </h3>
-                <p className="text-[11px] text-slate-600 leading-snug">
+                <p className="text-xs text-ink-muted leading-snug">
                   Contains only the incident type, broad area, tagged handles, and Nigrani AI attribution — never your photo, contact details, landmark, coordinates, or report reference.
                 </p>
               </div>
@@ -584,23 +567,23 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
                   ref={cardCanvasRef}
                   role="img"
                   aria-label={`Safe share card preview: ${shareCardInput.categoryPhrase}, ${shareCardInput.publicLocality}`}
-                  className="w-full max-w-[220px] aspect-square rounded-xl border border-slate-200 bg-slate-900 shrink-0"
+                  className="evidence-frame w-full max-w-[220px] aspect-square bg-paper shrink-0"
                 />
                 <div className="space-y-2">
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     onClick={handleDownloadCard}
                     disabled={isDownloadingCard}
                     isLoading={isDownloadingCard}
-                    leftIcon={<Download className="w-3.5 h-3.5" aria-hidden="true" />}
-                    className="w-full sm:w-auto text-xs"
+                    leftIcon={<Download className="w-4 h-4" aria-hidden="true" />}
+                    className="w-full sm:w-auto"
                   >
                     Download image
                   </Button>
                   {cardError && (
-                    <p role="alert" className="text-xs text-rose-700">
+                    <p role="alert" className="text-xs text-danger">
                       {cardError}
                     </p>
                   )}
@@ -609,24 +592,23 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </div>
           )}
 
-          {/* Tagged authorities */}
           {draft.authority_tags.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-2 text-xs">
-              <h3 className="font-semibold text-slate-900 flex items-center gap-1.5">
-                <AtSign className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
+            <div className="rounded-xl border border-line bg-surface p-4 space-y-2 text-xs sm:text-sm">
+              <h3 className="font-semibold text-ink flex items-center gap-1.5">
+                <AtSign className="w-4 h-4 text-ink-2 shrink-0" aria-hidden="true" />
                 <span>Tagged authorities</span>
               </h3>
-              <ul className="space-y-1.5 text-slate-700">
+              <ul className="space-y-1.5 text-ink-2">
                 {draft.authority_tags.map((tag) => (
                   <li
                     key={`${tag.authority_name}-${tag.profile_url}`}
                     className="flex flex-wrap items-center gap-x-2 gap-y-0.5 break-words"
                   >
-                    <span className="font-medium text-slate-900">
+                    <span className="font-medium text-ink">
                       {tag.authority_name}
                     </span>
                     {tag.handle && (
-                      <span className="font-mono text-slate-600">
+                      <span className="font-mono text-ink-muted">
                         @{tag.handle.replace(/^@/, '')}
                       </span>
                     )}
@@ -636,11 +618,10 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </div>
           )}
 
-          {/* Privacy notes */}
           {draft.privacy_notes.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 space-y-2 text-xs">
-              <h3 className="font-semibold text-slate-900">Privacy checks</h3>
-              <ul className="space-y-1.5 text-slate-700 list-disc pl-4">
+            <div className="rounded-xl border border-line bg-surface p-4 space-y-2 text-xs sm:text-sm">
+              <h3 className="font-semibold text-ink">Privacy checks</h3>
+              <ul className="space-y-1.5 text-ink-2 list-disc pl-5">
                 {draft.privacy_notes.map((note, idx) => (
                   <li key={idx} className="leading-relaxed break-words">
                     {note}
@@ -650,22 +631,20 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </div>
           )}
 
-          {/* Prominent posting note */}
           <div
             role="note"
-            className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 sm:p-4 flex items-start gap-2.5 text-xs text-amber-950"
+            className="rounded-xl border border-warning/35 bg-warning-soft p-4 flex items-start gap-2.5 text-xs sm:text-sm text-ink"
           >
-            <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <ShieldAlert className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
             <p className="leading-relaxed font-medium break-words">
               {draft.posting_note}
             </p>
           </div>
 
-          {/* Popup blocked fallback link */}
           {popupBlockedUrl && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50/90 p-3 flex items-start gap-2 text-xs text-amber-950">
+            <div className="rounded-lg border border-warning/35 bg-warning-soft p-3 flex items-start gap-2 text-xs sm:text-sm text-ink">
               <AlertTriangle
-                className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                className="w-4 h-4 text-warning shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <div className="space-y-1 min-w-0">
@@ -676,7 +655,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
                   href={popupBlockedUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 font-semibold text-brand-800 underline hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
+                  className="inline-flex items-center gap-1.5 font-semibold text-ink underline hover-underline-link rounded"
                 >
                   <span>{popupBlockedLabel}</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -685,7 +664,6 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
             </div>
           )}
 
-          {/* Actions */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 pt-1">
             {fileShareSupported && (
               <Button
@@ -744,7 +722,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
               onClick={handleCopyPostText}
               leftIcon={
                 isCopiedButton ? (
-                  <Check className="w-4 h-4" aria-hidden="true" />
+                  <Check className="w-4 h-4 text-success" aria-hidden="true" />
                 ) : (
                   <Copy className="w-4 h-4" aria-hidden="true" />
                 )
@@ -760,7 +738,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
                 href={tag.profile_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 w-full sm:w-auto"
+                className="btn-press min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg border border-line-strong bg-surface text-ink hover-surface w-full sm:w-auto"
               >
                 <span>Open {tag.authority_name} page</span>
                 <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -769,7 +747,7 @@ export const SocialShareSection: React.FC<SocialShareSectionProps> = ({
 
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="md"
               onClick={handleChooseAnotherPlatform}
               leftIcon={<RefreshCw className="w-4 h-4" aria-hidden="true" />}

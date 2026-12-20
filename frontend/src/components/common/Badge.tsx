@@ -1,6 +1,13 @@
 import React from 'react';
 
-export type BadgeVariant = 'neutral' | 'success' | 'warning' | 'info' | 'danger' | 'brand';
+export type BadgeVariant =
+  | 'neutral'
+  | 'success'
+  | 'warning'
+  | 'info'
+  | 'danger'
+  | 'accent'
+  | 'brand';
 
 interface BadgeProps {
   children: React.ReactNode;
@@ -10,12 +17,13 @@ interface BadgeProps {
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  neutral: 'bg-slate-100 text-slate-700 border-slate-200',
-  success: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  warning: 'bg-amber-50 text-amber-800 border-amber-200',
-  info: 'bg-sky-50 text-sky-800 border-sky-200',
-  danger: 'bg-rose-50 text-rose-800 border-rose-200',
-  brand: 'bg-brand-50 text-brand-800 border-brand-200',
+  neutral: 'bg-paper-sunken text-ink-2 border-line',
+  success: 'bg-success-soft text-success border-success/30',
+  warning: 'bg-warning-soft text-warning border-warning/30',
+  info: 'bg-info-soft text-info border-info/30',
+  danger: 'bg-danger-soft text-danger border-danger/30',
+  accent: 'bg-accent-soft text-ink border-accent/45',
+  brand: 'bg-accent-soft text-ink border-accent/45',
 };
 
 export const Badge: React.FC<BadgeProps> = ({
@@ -24,11 +32,11 @@ export const Badge: React.FC<BadgeProps> = ({
   className = '',
   size = 'md',
 }) => {
-  const sizeStyles = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs';
+  const sizeStyles = size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-3 py-1 text-xs';
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-medium rounded-full border ${variantStyles[variant]} ${sizeStyles} ${className}`}
+      className={`inline-flex items-center gap-1.5 font-medium rounded-full border leading-snug ${variantStyles[variant]} ${sizeStyles} ${className}`}
     >
       {children}
     </span>

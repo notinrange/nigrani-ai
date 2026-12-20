@@ -1,21 +1,6 @@
 import React from 'react';
-import {
-  ShieldAlert,
-  Flame,
-  Trash2,
-  FileCheck2,
-  ArrowRight,
-  Eye,
-  CheckCircle2,
-  AlertTriangle,
-  Lock,
-  Send,
-  MapPin,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowRight, Trash2, Flame, Droplets, HardHat } from 'lucide-react';
 import { Button } from '../common/Button';
-import { Card } from '../common/Card';
-import { Badge } from '../common/Badge';
 
 interface LandingPageProps {
   onNavigateToReport: () => void;
@@ -23,214 +8,285 @@ interface LandingPageProps {
   hasActiveReport?: boolean;
 }
 
+const INCIDENT_TYPES = [
+  {
+    icon: Trash2,
+    label: 'Garbage accumulation',
+  },
+  {
+    icon: Flame,
+    label: 'Open burning / smoke',
+  },
+  {
+    icon: Droplets,
+    label: 'Sewage / stagnant water',
+  },
+  {
+    icon: HardHat,
+    label: 'Construction dust / debris',
+  },
+];
+
+const STEPS = [
+  {
+    num: '01',
+    title: 'Photo & place',
+    description:
+      'Add a photo of what you see, write a brief note, and pick your locality or fetch an approximate pin.',
+  },
+  {
+    num: '02',
+    title: "AI describes what's visible",
+    description:
+      'An advisory draft lists visible evidence and uncertainties—it never guesses chemicals, culprits, or AQI.',
+  },
+  {
+    num: '03',
+    title: 'You review & pick the authority',
+    description:
+      'Edit the category and summary until they match what you saw, then choose the suggested authority channel.',
+  },
+  {
+    num: '04',
+    title: 'You send / share',
+    description:
+      'Open a prefilled Gmail compose or official portal and submit it yourself. Social drafts stay optional and separate.',
+  },
+];
+
+const WONTS = [
+  {
+    title: 'Never sends or posts for you',
+    detail:
+      'Opening Gmail, an official portal, or a social draft never submits anything. You stay in control of the final button.',
+  },
+  {
+    title: 'Never claims a violation or culprit from a photo',
+    detail:
+      'A photograph shows visible conditions only. It cannot prove pollutant chemistry, legal guilt, health harm, or AQI.',
+  },
+  {
+    title: 'Never shows your contact details publicly',
+    detail:
+      'Evidence lives in private storage with no public all-reports feed. Public social drafts omit names, phones, emails, landmarks, and exact coordinates.',
+  },
+];
+
 export const LandingPage: React.FC<LandingPageProps> = ({
   onNavigateToReport,
   onNavigateToDashboard,
   hasActiveReport = false,
 }) => {
   return (
-    <div className="space-y-16 sm:space-y-24 py-8 sm:py-14 animate-fade-in">
-      {/* HERO SECTION */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-6">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-900 text-xs font-semibold">
-          <Sparkles className="w-3.5 h-3.5 text-brand-600" />
-          <span>Independent Citizen Environmental Tool · Delhi NCR Pilot</span>
-        </div>
+    <div className="animate-fade-in">
+      {/* DARK CIVIC ALERT HERO */}
+      <section className="bg-ink text-paper">
+        <div className="max-w-journal mx-auto px-4 sm:px-6 py-16 md:py-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <div className="lg:col-span-7 space-y-6 min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-accent">
+                Independent citizen reporting · Delhi pilot
+              </p>
 
-        <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
-          Turn Pollution Evidence Into <span className="text-brand-700 underline decoration-brand-300 underline-offset-6">Actionable Reports</span>
-        </h1>
+              <h1 className="font-display font-bold text-[2.125rem] md:text-[2.75rem] leading-[1.08] tracking-[-0.02em] text-paper">
+                Saw garbage, smoke or sewage? Report it properly in two minutes.
+              </h1>
 
-        <p className="max-w-2xl mx-auto text-base sm:text-lg text-slate-600 leading-relaxed font-normal">
-          Nigrani AI helps residents document environmental incidents, prepare evidence-backed civic complaints, and track their submission progress.
-        </p>
+              <p className="text-base leading-[1.6] text-paper/75 max-w-[54ch]">
+                Upload a photo, review a calm AI description of what is visible, and prepare a structured complaint to the right authority that <em>you</em> send.
+              </p>
 
-        {/* Hero CTAs */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-4">
-          <Button
-            size="lg"
-            variant="primary"
-            onClick={onNavigateToReport}
-            rightIcon={<ArrowRight className="w-4 h-4" />}
-            className="w-full sm:w-auto text-base px-6 py-3.5 shadow-md shadow-brand-700/10"
-          >
-            Report an Incident Now
-          </Button>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
+                <Button
+                  size="lg"
+                  variant="primary"
+                  onClick={onNavigateToReport}
+                  rightIcon={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
+                  className="w-full sm:w-auto"
+                >
+                  Report an incident
+                </Button>
 
-          <Button
-            size="lg"
-            variant="outline"
-            onClick={onNavigateToDashboard}
-            className="w-full sm:w-auto text-base px-6 py-3.5 border-slate-300 text-slate-800"
-          >
-            {hasActiveReport ? 'View Active Report Status' : 'Track Existing Report'}
-          </Button>
-        </div>
+                <button
+                  type="button"
+                  onClick={onNavigateToDashboard}
+                  className="btn-press min-h-[48px] px-5 py-3 text-base font-medium rounded-lg border border-paper/45 bg-transparent text-paper hover:bg-paper/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-paper focus-visible:outline-offset-2 w-full sm:w-auto"
+                >
+                  {hasActiveReport ? 'Open active report' : 'Open my report'}
+                </button>
+              </div>
+            </div>
 
-        {/* Trust Badges Bar */}
-        <div className="pt-6 border-t border-slate-200/80 max-w-3xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-slate-600 text-left sm:text-center">
-          <div className="flex items-center sm:justify-center gap-2">
-            <Lock className="w-4 h-4 text-brand-600 shrink-0" />
-            <span>Private Evidence</span>
-          </div>
-          <div className="flex items-center sm:justify-center gap-2">
-            <Eye className="w-4 h-4 text-brand-600 shrink-0" />
-            <span>Advisory AI Only</span>
-          </div>
-          <div className="flex items-center sm:justify-center gap-2">
-            <Send className="w-4 h-4 text-brand-600 shrink-0" />
-            <span>You Send Complaints</span>
-          </div>
-          <div className="flex items-center sm:justify-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-brand-600 shrink-0" />
-            <span>No Automated Spam</span>
+            {/* White incident ticket preview */}
+            <div className="lg:col-span-5 min-w-0">
+              <figure
+                aria-label="Example report card preview"
+                className="bg-surface text-ink border border-line border-l-4 border-l-accent rounded-xl p-5 sm:p-6 space-y-5 shadow-elevated"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-line">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="font-mono text-xs font-medium text-ink-2 bg-paper-sunken border border-line px-2.5 py-1 rounded-md tabular-nums">
+                      NG-2026-SAMPLE
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.04em] text-accent bg-accent-soft border border-accent/30 px-2 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent" aria-hidden="true" />
+                      OPEN
+                    </span>
+                  </div>
+                  <span className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted shrink-0">
+                    Example
+                  </span>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted mb-1">
+                      Category
+                    </p>
+                    <p className="font-display font-bold text-lg text-ink leading-snug">
+                      Garbage accumulation
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted mb-1">
+                      Locality
+                    </p>
+                    <p className="text-sm text-ink-2">
+                      Bhalswa Dairy, North West Delhi
+                    </p>
+                  </div>
+
+                  <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-ink-muted">Channel status</span>
+                    <span className="inline-flex items-center text-xs font-medium text-warning bg-warning-soft border border-warning/30 px-2.5 py-1 rounded-full">
+                      Email opened — not sent yet
+                    </span>
+                  </div>
+                </div>
+              </figure>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* HOW IT WORKS SECTION */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 space-y-8">
-        <div className="text-center space-y-2">
-          <Badge variant="brand" size="sm">Structured Citizen Workflow</Badge>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            How Nigrani AI Works
-          </h2>
-          <p className="text-sm text-slate-600 max-w-xl mx-auto">
-            A clear, 4-step path from spotting an incident to official grievance handoff and public awareness.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          {/* Step 1 */}
-          <Card className="p-5 space-y-3 border-slate-200/90 relative">
-            <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 font-bold flex items-center justify-center text-sm border border-brand-100">
-              1
-            </div>
-            <h3 className="font-semibold text-slate-900 text-base">Capture & Describe</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Snap a clear photo of the incident (smoke, burning pile, or garbage dump) and describe what you observed with locality details.
-            </p>
-          </Card>
-
-          {/* Step 2 */}
-          <Card className="p-5 space-y-3 border-slate-200/90 relative">
-            <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 font-bold flex items-center justify-center text-sm border border-brand-100">
-              2
-            </div>
-            <h3 className="font-semibold text-slate-900 text-base">Advisory AI Analysis</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Google Gemini / ADK analyzes observable evidence and uncertainty bands. You review and correct any misclassification.
-            </p>
-          </Card>
-
-          {/* Step 3 */}
-          <Card className="p-5 space-y-3 border-slate-200/90 relative">
-            <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 font-bold flex items-center justify-center text-sm border border-brand-100">
-              3
-            </div>
-            <h3 className="font-semibold text-slate-900 text-base">Official Handoff</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Generates prefilled email drafts or MCD portal text. You review and manually send the grievance from your own account.
-            </p>
-          </Card>
-
-          {/* Step 4 */}
-          <Card className="p-5 space-y-3 border-slate-200/90 relative">
-            <div className="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 font-bold flex items-center justify-center text-sm border border-brand-100">
-              4
-            </div>
-            <h3 className="font-semibold text-slate-900 text-base">Awareness & Tracking</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Separately opt in to public social posts (sanitized of PII). Track truthful workflow statuses in your private session.
-            </p>
-          </Card>
+      {/* INCIDENT TYPES ROW */}
+      <section aria-label="Common incident types" className="bg-paper-sunken border-b border-line">
+        <div className="max-w-journal mx-auto px-4 sm:px-6 py-6 sm:py-8">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {INCIDENT_TYPES.map(({ icon: Icon, label }) => (
+              <li
+                key={label}
+                className="flex items-center gap-3 bg-surface border border-line rounded-lg px-4 py-3 text-sm font-medium text-ink min-w-0"
+              >
+                <Icon className="w-4 h-4 text-ink-2 shrink-0" aria-hidden="true" />
+                <span className="truncate">{label}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      {/* IN-SCOPE VS LIMITATIONS SECTION */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
-        <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-10 space-y-8">
-          <div className="space-y-2">
-            <span className="text-xs font-mono font-semibold text-emerald-400 uppercase tracking-widest">
-              Guardrails & Product Truth
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Honest Capabilities & Honest Limits
+      {/* HOW IT WORKS */}
+      <section className="border-b border-line">
+        <div className="max-w-journal mx-auto px-4 sm:px-6 py-16 md:py-24 space-y-10">
+          <div className="max-w-[58ch] space-y-2">
+            <p className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+              How it works
+            </p>
+            <h2 className="font-display font-bold text-[1.75rem] md:text-[2rem] leading-[1.15] tracking-[-0.015em] text-ink">
+              Four steps, with you reviewing every word.
             </h2>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-              Nigrani AI prioritizes civic safety, privacy, and scientific integrity over exaggerated claims.
-            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-            {/* IN SCOPE */}
-            <div className="bg-slate-800/80 rounded-xl p-5 border border-slate-700 space-y-3">
-              <div className="flex items-center gap-2 text-emerald-400 font-semibold text-sm">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>What Nigrani AI Covers</span>
-              </div>
-              <ul className="text-xs space-y-2.5 text-slate-300">
-                <li className="flex items-start gap-2">
-                  <Flame className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span><strong>Suspected open waste burning</strong>: Document smoke plumes and actively smoldering roadside or landfill piles.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Trash2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span><strong>Garbage accumulation</strong>: Major uncollected municipal waste piles on streets or vacant plots.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <FileCheck2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                  <span><strong>Overflowing dumpsters</strong>: Bins overflowing into residential or commercial walkways.</span>
-                </li>
-              </ul>
+          <ol className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border-t border-line">
+            {STEPS.map((step, index) => (
+              <li
+                key={step.num}
+                className={`py-8 space-y-3 border-b border-line lg:border-b-0 md:pr-6 ${
+                  index % 2 === 1 ? 'md:pl-6 md:border-l md:border-line' : 'md:pl-0'
+                } ${
+                  index === 0
+                    ? 'lg:pl-0 lg:border-l-0'
+                    : 'lg:pl-6 lg:border-l lg:border-line'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="font-display font-bold text-4xl leading-none text-accent tabular-nums block"
+                >
+                  {step.num}
+                </span>
+                <h3 className="font-display font-bold text-lg leading-[1.3] text-ink">
+                  {step.title}
+                </h3>
+                <p className="text-sm leading-[1.6] text-ink-muted">
+                  {step.description}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* WHAT NIGRANI WON'T DO */}
+      <section className="border-b border-line bg-paper-sunken">
+        <div className="max-w-journal mx-auto px-4 sm:px-6 py-16 md:py-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+            <div className="lg:col-span-4 space-y-3">
+              <p className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+                Guardrails
+              </p>
+              <h2 className="font-display font-bold text-[1.75rem] md:text-[2rem] leading-[1.15] tracking-[-0.015em] text-ink">
+                What Nigrani won&apos;t do
+              </h2>
+              <p className="text-sm leading-[1.6] text-ink-2">
+                An independent civic record works only when it stays honest about its limits.
+              </p>
             </div>
 
-            {/* WHAT WE DO NOT DO */}
-            <div className="bg-slate-800/80 rounded-xl p-5 border border-slate-700 space-y-3">
-              <div className="flex items-center gap-2 text-amber-400 font-semibold text-sm">
-                <AlertTriangle className="w-4 h-4" />
-                <span>Transparent Scientific Limits</span>
-              </div>
-              <ul className="text-xs space-y-2.5 text-slate-300">
-                <li className="flex items-start gap-2">
-                  <span className="text-rose-400 font-bold shrink-0">✕</span>
-                  <span><strong>No fake AQI / PM2.5 readings</strong>: A single photo cannot measure chemical gas concentrations or exact microgram air quality.</span>
+            <ul className="lg:col-span-8 divide-y divide-line border-t border-b border-line">
+              {WONTS.map((item) => (
+                <li key={item.title} className="py-6 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-6">
+                  <h3 className="sm:col-span-5 text-base font-semibold text-ink leading-snug">
+                    {item.title}
+                  </h3>
+                  <p className="sm:col-span-7 text-sm leading-[1.6] text-ink-2">
+                    {item.detail}
+                  </p>
                 </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-rose-400 font-bold shrink-0">✕</span>
-                  <span><strong>No legal culprit accusations</strong>: AI cannot determine legal guilt or ownership of property from a photo.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-rose-400 font-bold shrink-0">✕</span>
-                  <span><strong>No automated bot submissions</strong>: You maintain full control and manually send your official grievance.</span>
-                </li>
-              </ul>
-            </div>
+              ))}
+            </ul>
           </div>
         </div>
       </section>
 
-      {/* LOCAL DELHI PILOT CALLOUT */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6">
-        <div className="border border-brand-200 bg-brand-50/40 rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="space-y-1.5 text-center sm:text-left">
-            <div className="flex items-center justify-center sm:justify-start gap-2 text-brand-800 font-semibold text-sm">
-              <MapPin className="w-4 h-4 text-brand-600" />
-              <span>Pilot Focus: Delhi & NCR Neighborhoods</span>
+      {/* PILOT CALLOUT */}
+      <section>
+        <div className="max-w-journal mx-auto px-4 sm:px-6 py-16 md:py-24">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div className="space-y-2 max-w-[58ch]">
+              <p className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+                Delhi pilot
+              </p>
+              <h2 className="font-display font-bold text-2xl md:text-[1.75rem] leading-[1.2] text-ink">
+                Start with a clear photo and your locality.
+              </h2>
+              <p className="text-sm leading-[1.6] text-ink-2">
+                No account is required. You get a private reference and access key, or you can optionally sign in with Google to keep reports together.
+              </p>
             </div>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-xl">
-              Focusing on key hotspots including Bhalswa, Ghazipur, Narela, Bawana, and surrounding residential colonies to establish evidence-backed civic response.
-            </p>
-          </div>
 
-          <Button
-            size="md"
-            variant="primary"
-            onClick={onNavigateToReport}
-            className="shrink-0 w-full sm:w-auto"
-          >
-            File Delhi Incident
-          </Button>
+            <Button
+              size="lg"
+              variant="secondary"
+              onClick={onNavigateToReport}
+              rightIcon={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
+              className="w-full md:w-auto shrink-0"
+            >
+              Report an incident
+            </Button>
+          </div>
         </div>
       </section>
     </div>

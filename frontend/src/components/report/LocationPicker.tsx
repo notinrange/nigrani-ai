@@ -81,15 +81,15 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
   };
 
   return (
-    <div className="bg-slate-50/80 border border-slate-200 rounded-xl p-4 space-y-3">
+    <div className="bg-paper-sunken border border-line rounded-xl p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-0.5">
-          <label className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-            <MapPin className="w-4 h-4 text-brand-600 shrink-0" aria-hidden="true" />
+        <div className="space-y-0.5 min-w-0">
+          <label className="text-sm font-semibold text-ink flex flex-wrap items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-ink-2 shrink-0" aria-hidden="true" />
             <span>GPS Map Coordinates</span>
-            <span className="text-xs font-normal text-slate-500">(Optional)</span>
+            <span className="text-xs font-normal text-ink-muted">(Optional)</span>
           </label>
-          <p className="text-xs text-slate-500 leading-relaxed">
+          <p className="text-xs text-ink-muted leading-relaxed">
             Sharing coordinates helps municipal grievance teams locate the spot accurately.
           </p>
         </div>
@@ -98,7 +98,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
           <button
             type="button"
             onClick={handleClearLocation}
-            className="text-slate-400 hover:text-rose-600 p-1 rounded-md transition-colors shrink-0"
+            className="btn-press min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-ink-muted hover-surface rounded-lg shrink-0"
             title="Remove location coordinates"
             aria-label="Remove coordinates"
           >
@@ -107,42 +107,40 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
         )}
       </div>
 
-      {/* Action / Display */}
       {!hasCoords ? (
         <div className="pt-1 space-y-2.5">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={handleRequestLocation}
               isLoading={loading}
-              leftIcon={<Navigation className="w-3.5 h-3.5 text-brand-600" aria-hidden="true" />}
-              className="text-xs border-slate-300 shrink-0"
+              leftIcon={<Navigation className="w-4 h-4 text-ink-2" aria-hidden="true" />}
+              className="shrink-0"
             >
               {loading ? 'Detecting coordinates...' : 'Fetch Current GPS Pin'}
             </Button>
-            <p className="text-[11px] text-slate-500 leading-snug">
+            <p className="text-xs text-ink-muted leading-snug">
               Your approximate location (about 100 m) is looked up with OpenStreetMap to suggest your area.
             </p>
           </div>
 
-          {/* Privacy reassurance note */}
-          <div className="flex items-start gap-1.5 text-[11px] text-slate-500">
-            <Shield className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-2 text-xs text-ink-muted">
+            <Shield className="w-4 h-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
             <span>GPS pin is kept private to your official grievance; it is never shared in public social drafts.</span>
           </div>
         </div>
       ) : (
         <div className="space-y-2.5">
-          <div className="bg-white border border-emerald-200 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+          <div className="bg-surface border border-success/35 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-full bg-success-soft text-success flex items-center justify-center shrink-0">
+                <Check className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <p className="font-semibold text-slate-800">Coordinates Attached</p>
-                <p className="text-slate-500 text-[11px] font-mono break-all">
+                <p className="font-semibold text-ink">Coordinates Attached</p>
+                <p className="text-ink-muted font-mono tabular-nums break-all">
                   Lat: {latitude}, Lng: {longitude}
                 </p>
               </div>
@@ -153,76 +151,72 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
                 onClick={handleRequestLocation}
                 disabled={loading}
                 aria-label="Refresh GPS location"
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 hover:text-brand-800 bg-brand-50 hover:bg-brand-100 px-2 py-0.5 rounded border border-brand-200 transition-colors disabled:opacity-50"
+                className="btn-press min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-ink bg-paper-sunken hover-surface px-2.5 py-1 rounded-lg border border-line-strong disabled:opacity-50"
               >
-                <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{loading ? 'Updating…' : 'Update location'}</span>
               </button>
-              <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+              <span className="text-xs font-medium text-success bg-success-soft px-2.5 py-1 rounded-full border border-success/30">
                 Private to grievance
               </span>
             </div>
           </div>
 
-          <p className="text-[11px] text-slate-500 leading-snug">
+          <p className="text-xs text-ink-muted leading-snug">
             Your approximate location (about 100 m) is looked up with OpenStreetMap to suggest your area.
           </p>
         </div>
       )}
 
-      {/* Reverse-geocode lookup status */}
       {(isLookingUpArea || areaStatusMessage) && (
-        <div role="status" aria-live="polite" aria-label="Location lookup status">
+        <div role="status" aria-live="polite" aria-label="Location lookup status" className="animate-panel-enter">
           {isLookingUpArea ? (
-            <p className="text-xs text-slate-600">Finding your area…</p>
+            <p className="text-xs text-ink-2">Finding your area…</p>
           ) : (
-            <p className="text-xs text-slate-700 bg-white border border-slate-200 rounded-md px-2.5 py-1.5">
+            <p className="text-xs text-ink bg-surface border border-line rounded-lg px-3 py-2">
               {areaStatusMessage}
             </p>
           )}
         </div>
       )}
 
-      {/* Suggestion box when existing manual fields differ */}
       {areaSuggestion && !isLookingUpArea && (
-        <div className="text-xs text-slate-800 bg-brand-50/70 border border-brand-200 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="animate-panel-enter text-xs text-ink bg-accent-soft border border-accent/45 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3">
           <span className="leading-snug break-words">
             Detected: <strong className="font-semibold">{areaSuggestion.label}</strong>
           </span>
           <button
             type="button"
             onClick={areaSuggestion.onApply}
-            className="text-xs font-semibold text-brand-700 hover:text-brand-800 bg-white hover:bg-brand-50 px-2.5 py-1 rounded border border-brand-300 transition-colors shrink-0"
+            className="btn-press min-h-[36px] text-xs font-medium text-ink bg-surface hover-surface px-3 py-1.5 rounded-lg border border-line-strong shrink-0"
           >
             Use this
           </button>
         </div>
       )}
 
-      {/* Reverse-geocode error */}
       {areaErrorMessage && !isLookingUpArea && (
         <p
           role="alert"
           aria-live="assertive"
-          className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md p-2 flex items-start gap-1.5"
+          className="animate-panel-enter text-xs text-warning bg-warning-soft border border-warning/35 rounded-lg p-2.5 flex items-start gap-2"
         >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />
-          <span>{areaErrorMessage}</span>
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-warning" aria-hidden="true" />
+          <span className="text-ink">{areaErrorMessage}</span>
         </p>
       )}
 
-      {/* OpenStreetMap attribution */}
       {areaAttribution && !isLookingUpArea && (
-        <p className="text-[11px] text-slate-500">{areaAttribution}</p>
+        <p className="text-xs text-ink-muted">{areaAttribution}</p>
       )}
 
       {errorMsg && (
         <p
           role="alert"
           aria-live="assertive"
-          className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2 flex items-start gap-1.5"
+          className="animate-panel-enter text-xs text-ink bg-warning-soft border border-warning/35 rounded-lg p-2.5 flex items-start gap-2"
         >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-warning" aria-hidden="true" />
           <span>{errorMsg}</span>
         </p>
       )}

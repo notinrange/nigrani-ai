@@ -189,13 +189,13 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
   };
 
   return (
-    <Card className={`p-4 sm:p-6 border-slate-200/90 bg-white space-y-4 ${className}`}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
-        <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-          <ClipboardList className="w-4 h-4 text-brand-600 shrink-0" aria-hidden="true" />
+    <Card className={`p-5 sm:p-6 space-y-4 ${className}`}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-line">
+        <h2 className="font-display font-bold text-xl text-ink flex items-center gap-2">
+          <ClipboardList className="w-5 h-5 text-ink-2 shrink-0" aria-hidden="true" />
           <span>Handoff Status by Channel</span>
         </h2>
-        <span className="text-xs text-slate-500 font-mono">
+        <span className="text-xs text-ink-muted uppercase tracking-[0.06em]">
           Self-reported tracking
         </span>
       </div>
@@ -204,25 +204,25 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2 text-xs text-slate-600 py-2"
+          className="flex items-center gap-2 text-xs text-ink-muted py-2"
         >
-          <RefreshCw className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none shrink-0" aria-hidden="true" />
+          <RefreshCw className="w-4 h-4 animate-spin motion-reduce:animate-none shrink-0" aria-hidden="true" />
           <span>Loading handoff statuses...</span>
         </div>
       )}
 
       {loadError && (
-        <Alert type="error" title="Could Not Load Handoffs" className="text-xs">
+        <Alert type="error" title="Could Not Load Handoffs" className="text-xs sm:text-sm">
           <p>{loadError}</p>
         </Alert>
       )}
 
       {!isLoading && !loadError && submissions.length === 0 && (
-        <p className="text-xs text-slate-500">No handoffs yet.</p>
+        <p className="text-sm text-ink-muted">No handoffs yet.</p>
       )}
 
       {submissions.length > 0 && (
-        <ul className="space-y-3">
+        <ul className="divide-y divide-line border-t border-b border-line">
           {submissions.map((sub) => {
             const badgeInfo = STATUS_BADGE_MAP[sub.status] ?? {
               label: sub.status,
@@ -237,20 +237,20 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
             return (
               <li
                 key={sub.submission_id}
-                className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 sm:p-4 space-y-3 text-xs"
+                className="py-4 space-y-3 text-sm"
               >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-ink">
                         {getSubmissionHeading(sub)}
                       </span>
                       <Badge variant={badgeInfo.variant} size="sm">
                         {badgeInfo.label}
                       </Badge>
                     </div>
-                    <p className="text-[11px] text-slate-500 flex items-center gap-1 font-mono">
-                      <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <p className="text-xs text-ink-muted flex items-center gap-1.5 font-mono tabular-nums">
+                      <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>
                         {new Date(sub.created_at).toLocaleString([], {
                           year: 'numeric',
@@ -266,10 +266,10 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
                   {!isEditing && (
                     <Button
                       type="button"
-                      variant={confirmed ? 'outline' : 'secondary'}
+                      variant="secondary"
                       size="sm"
                       onClick={() => handleOpenConfirm(sub)}
-                      className="text-xs self-start sm:self-auto shrink-0"
+                      className="self-start sm:self-auto shrink-0"
                     >
                       {confirmed
                         ? sub.acknowledgement_reference
@@ -283,10 +283,10 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
                 </div>
 
                 {confirmed && (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-[11px] text-amber-950 space-y-1">
+                  <div className="rounded-lg border border-warning/35 bg-warning-soft p-3 text-xs text-ink space-y-1">
                     <p className="flex items-center gap-1.5 font-medium">
                       <CheckCircle2
-                        className="w-3.5 h-3.5 text-amber-700 shrink-0"
+                        className="w-4 h-4 text-warning shrink-0"
                         aria-hidden="true"
                       />
                       <span>
@@ -294,7 +294,7 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
                       </span>
                     </p>
                     {sub.acknowledgement_reference && (
-                      <p className="font-mono break-all text-slate-800 pl-5">
+                      <p className="font-mono break-all text-ink-2 pl-5 tabular-nums">
                         Number you provided: {sub.acknowledgement_reference}
                       </p>
                     )}
@@ -302,11 +302,11 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
                 )}
 
                 {isEditing && (
-                  <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-3">
+                  <div className="animate-panel-enter rounded-xl border border-line bg-paper-sunken p-4 space-y-3">
                     <div className="min-w-0">
                       <label
                         htmlFor={ackInputId}
-                        className="block text-xs font-medium text-slate-800 mb-1"
+                        className="block text-sm font-medium text-ink mb-1.5"
                       >
                         Acknowledgement / complaint number (optional)
                       </label>
@@ -322,22 +322,22 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
                         placeholder="e.g., MCD/2026/12345"
                         aria-invalid={Boolean(ackError) || undefined}
                         aria-describedby={ackError ? ackErrorId : undefined}
-                        className={`w-full px-3 py-2 text-xs font-mono rounded-lg border bg-white disabled:bg-slate-100 ${
+                        className={`w-full min-h-[44px] px-3.5 py-2.5 text-base font-mono rounded-lg border bg-surface text-ink disabled:bg-paper-sunken ${
                           ackError
-                            ? 'border-rose-300 focus:border-rose-500'
-                            : 'border-slate-300 focus:border-brand-500'
+                            ? 'border-danger bg-danger-soft/40'
+                            : 'border-line-strong'
                         }`}
                       />
                       {ackError ? (
                         <p
                           id={ackErrorId}
                           role="alert"
-                          className="text-[11px] text-rose-600 mt-1"
+                          className="text-xs text-danger mt-1.5"
                         >
                           {ackError}
                         </p>
                       ) : (
-                        <p className="text-[11px] text-slate-500 mt-1">
+                        <p className="text-xs text-ink-muted mt-1.5">
                           Max 100 chars. Start with a letter or digit; letters, digits, spaces, and . / _ # : - allowed.
                         </p>
                       )}
@@ -362,7 +362,6 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
                         disabled={isSaving}
                         isLoading={isSaving}
                         onClick={() => handleSaveConfirmation(sub)}
-                        className="text-xs"
                       >
                         {confirmed
                           ? 'Save complaint number'
@@ -372,11 +371,10 @@ export const SubmissionStatusList: React.FC<SubmissionStatusListProps> = ({
                       </Button>
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                         size="sm"
                         disabled={isSaving}
                         onClick={handleCancelConfirm}
-                        className="text-xs"
                       >
                         Cancel
                       </Button>

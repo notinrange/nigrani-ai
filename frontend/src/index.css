@@ -5,34 +5,190 @@
 @layer base {
   :root {
     color-scheme: light;
-  }
-  
-  body {
-    @apply bg-slate-50 text-slate-900 font-sans antialiased;
-    min-height: 100vh;
+
+    /* Civic alert design tokens: white, charcoal, signal red */
+    --paper: #FFFFFF;
+    --paper-sunken: #F4F5F7;
+    --surface: #FFFFFF;
+    --line: #E2E5EA;
+    --line-strong: #C5CAD3;
+    --ink: #111418;
+    --ink-2: #2A2F38;
+    --ink-muted: #59616E;
+    --accent: #D62839;
+    --accent-strong: #B01E2E;
+    --accent-soft: #FDECEE;
+    --on-accent: #FFFFFF;
+    --success: #17804A;
+    --success-soft: #E7F5EE;
+    --warning: #A15C00;
+    --warning-soft: #FFF3DC;
+    --danger: #B42318;
+    --danger-soft: #FEF0EE;
+    --info: #1F5FBF;
+    --info-soft: #EAF1FD;
+
+    /* RGB channels so Tailwind alpha modifiers resolve cleanly */
+    --paper-rgb: 255 255 255;
+    --paper-sunken-rgb: 244 245 247;
+    --surface-rgb: 255 255 255;
+    --line-rgb: 226 229 234;
+    --line-strong-rgb: 197 202 211;
+    --ink-rgb: 17 20 24;
+    --ink-2-rgb: 42 47 56;
+    --ink-muted-rgb: 89 97 110;
+    --accent-rgb: 214 40 57;
+    --accent-strong-rgb: 176 30 46;
+    --accent-soft-rgb: 253 236 238;
+    --on-accent-rgb: 255 255 255;
+    --success-rgb: 23 128 74;
+    --success-soft-rgb: 231 245 238;
+    --warning-rgb: 161 92 0;
+    --warning-soft-rgb: 255 243 220;
+    --danger-rgb: 180 35 24;
+    --danger-soft-rgb: 254 240 238;
+    --info-rgb: 31 95 191;
+    --info-soft-rgb: 234 241 253;
   }
 
-  /* Improved focus visibility for accessibility */
+  html {
+    background-color: var(--paper);
+    color: var(--ink);
+  }
+
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: "Inter Variable", system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.6;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+
+  .font-display {
+    font-family: "Archivo Variable", "Inter Variable", system-ui, sans-serif;
+    font-weight: 800;
+    font-stretch: 90%;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  input, select, textarea {
+    font-size: 1rem;
+  }
+
+  /* High-contrast visible keyboard focus */
   :focus-visible {
-    @apply outline-none ring-2 ring-brand-500 ring-offset-2;
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  /* Evidence photo inset outline */
+  .evidence-frame {
+    outline: 1px solid rgb(0 0 0 / 0.1);
+    outline-offset: -1px;
+    border-radius: 8px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tap-clean {
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
-/* Custom scrollbars for clean civic utility feel */
+/* Hover states scoped strictly to pointer devices */
+@media (hover: hover) {
+  .hover-surface:hover {
+    background-color: var(--paper-sunken);
+  }
+
+  .hover-accent:hover {
+    background-color: var(--accent-strong);
+  }
+
+  .hover-underline-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+
+/* Tactile button press and calm panel entrance motion */
+.btn-press {
+  transition-property: transform, background-color, border-color, color, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn-press:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+@keyframes journal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes journal-fade-only {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: journal-enter 250ms ease-out both;
+}
+
+.animate-panel-enter {
+  animation: journal-enter 250ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-panel-enter {
+    animation: journal-fade-only 200ms ease-out both;
+  }
+
+  .btn-press:not(:disabled):active {
+    transform: none;
+  }
+}
+
+/* Custom scrollbars aligned with paper and line tokens */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: var(--paper-sunken);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--line-strong);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--ink-muted);
 }

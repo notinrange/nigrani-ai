@@ -81,13 +81,13 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
   }, [showRemoveConfirm]);
 
   return (
-    <Card className="p-4 sm:p-6 border-brand-200 bg-white space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+    <Card className="p-5 sm:p-6 space-y-5 border-t-2 border-t-accent">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-line">
         <div className="min-w-0">
-          <span className="text-[11px] font-mono font-semibold text-slate-400 tracking-wider uppercase block">
+          <span className="text-xs font-medium text-ink-muted tracking-[0.06em] uppercase block">
             Report Reference
           </span>
-          <span className="text-xl sm:text-2xl font-bold font-mono text-brand-800 tracking-tight break-all">
+          <span className="text-xl sm:text-2xl font-display font-bold text-ink tracking-tight break-all tabular-nums">
             {reference}
           </span>
         </div>
@@ -102,23 +102,21 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
           {canDownloadPdf && onDownloadPdf && (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={onDownloadPdf}
               isLoading={isDownloadingPdf}
-              leftIcon={<FileDown className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />}
-              className="text-xs text-slate-700 border-slate-300"
+              leftIcon={<FileDown className="w-4 h-4 text-ink-2" aria-hidden="true" />}
             >
               {isDownloadingPdf ? 'Preparing PDF…' : 'Download PDF'}
             </Button>
           )}
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onOpenRemoveConfirm}
-            leftIcon={<LogOut className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />}
-            className="text-xs text-slate-600 hover:text-slate-800 border-slate-300"
+            leftIcon={<LogOut className="w-4 h-4 text-ink-muted" aria-hidden="true" />}
           >
             Remove from this device
           </Button>
@@ -126,7 +124,7 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
       </div>
 
       {pdfStatusMessage && (
-        <p role="status" aria-live="polite" className="text-xs text-slate-600 -mt-2">
+        <p role="status" aria-live="polite" className="text-xs text-ink-2 -mt-2 animate-panel-enter">
           {pdfStatusMessage}
         </p>
       )}
@@ -134,38 +132,37 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
         <p
           role="alert"
           aria-live="assertive"
-          className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-3 py-2 -mt-2"
+          className="animate-panel-enter text-xs text-danger bg-danger-soft border border-danger/35 rounded-lg px-3 py-2 -mt-2"
         >
           {pdfErrorMessage}
         </p>
       )}
 
-      {/* Inline Confirmation for Device Removal */}
       {showRemoveConfirm && (
         <div
           role="region"
           aria-labelledby="remove-report-confirm-title"
           aria-live="polite"
-          className="rounded-xl border border-amber-200 bg-amber-50/95 p-4 sm:p-5 space-y-3"
+          className="animate-panel-enter rounded-xl border border-warning/35 bg-warning-soft p-4 sm:p-5 space-y-3"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="text-xs space-y-1.5 min-w-0">
+            <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-xs sm:text-sm space-y-1.5 min-w-0">
               <h4
                 id="remove-report-confirm-title"
                 ref={confirmHeadingRef}
                 tabIndex={-1}
-                className="font-semibold text-amber-900 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
+                className="font-semibold text-ink rounded"
               >
                 Remove report from this device?
               </h4>
-              <p className="text-amber-800 leading-relaxed">
+              <p className="text-ink-2 leading-relaxed">
                 This action clears your active incident session from this browser memory only.
                 <strong> It does not delete your incident report or evidence from the Nigrani AI server.</strong>
               </p>
-              <p className="text-amber-700 text-[11px] leading-relaxed break-words">
+              <p className="text-ink-muted text-xs leading-relaxed break-words">
                 Your report data remains safely stored on the server. To view or track this report again on this or another device,
-                use the Look Up tool below with your Report Reference (<code className="font-mono">{reference}</code>) and secret Access Token.
+                use the Look Up tool below with your Report Reference (<code className="font-mono tabular-nums">{reference}</code>) and secret Access Token.
               </p>
             </div>
           </div>
@@ -175,7 +172,6 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
               variant="danger"
               size="sm"
               onClick={onConfirmRemove}
-              className="text-xs"
             >
               Confirm Removal
             </Button>
@@ -184,7 +180,6 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
               variant="secondary"
               size="sm"
               onClick={onCancelRemoveConfirm}
-              className="text-xs"
             >
               Cancel
             </Button>
@@ -192,37 +187,36 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
         </div>
       )}
 
-      {/* Incident Details Summary Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        <div className="space-y-2.5 min-w-0">
-          <div className="flex items-start gap-2 min-w-0">
-            <MapPin className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" aria-hidden="true" />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
+        <div className="space-y-3 min-w-0">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <MapPin className="w-4 h-4 text-ink-2 shrink-0 mt-1" aria-hidden="true" />
             <div className="min-w-0 break-words">
-              <span className="font-semibold text-slate-800 block">Incident Location</span>
-              <span className="text-slate-600">{locality}</span>
+              <span className="font-semibold text-ink block">Incident Location</span>
+              <span className="text-ink-2">{locality}</span>
               {(city || stateName) && (
-                <span className="text-slate-500 block text-[11px]">
+                <span className="text-ink-muted block text-xs">
                   {[city, stateName].filter(Boolean).join(', ')}
                 </span>
               )}
               {landmark && (
-                <span className="text-slate-500 block text-[11px]">
+                <span className="text-ink-muted block text-xs">
                   Landmark: {landmark}
                 </span>
               )}
               {hasCoordinates && latitude !== null && latitude !== undefined && longitude !== null && longitude !== undefined && (
-                <span className="text-[11px] font-mono text-slate-500 block mt-0.5">
+                <span className="text-xs font-mono text-ink-muted block mt-0.5 tabular-nums">
                   GPS: {latitude}, {longitude}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="flex items-start gap-2 min-w-0">
-            <Clock className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Clock className="w-4 h-4 text-ink-muted shrink-0 mt-1" aria-hidden="true" />
             <div className="min-w-0">
-              <span className="font-semibold text-slate-800 block">Submission Timestamp</span>
-              <span className="text-slate-600">
+              <span className="font-semibold text-ink block">Submission Timestamp</span>
+              <span className="text-ink-2 tabular-nums">
                 {submittedAt
                   ? `${new Date(submittedAt).toLocaleDateString()} at ${new Date(
                       submittedAt
@@ -233,17 +227,17 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
           </div>
         </div>
 
-        <div className="space-y-2.5 min-w-0">
-          <div className="flex items-start gap-2 min-w-0">
-            <Lock className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="space-y-3 min-w-0">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Lock className="w-4 h-4 text-success shrink-0 mt-1" aria-hidden="true" />
             <div className="min-w-0 break-words">
-              <span className="font-semibold text-slate-800 block">Privacy Protections</span>
-              <span className="text-slate-600">
+              <span className="font-semibold text-ink block">Privacy Protections</span>
+              <span className="text-ink-2">
                 {hasCoordinates
                   ? 'GPS pin attached (private to official grievance)'
                   : 'No GPS pin attached'}
               </span>
-              <span className="text-slate-500 block text-[11px]">
+              <span className="text-ink-muted block text-xs">
                 Evidence stored in private bucket · Omitted from public feeds
               </span>
             </div>
@@ -262,11 +256,12 @@ export const ReportDetailsCard: React.FC<ReportDetailsCardProps> = ({
         </div>
       </div>
 
-      {/* Observation block */}
-      <div className="bg-slate-50 rounded-lg p-3.5 text-xs space-y-1 border border-slate-200/80">
-        <span className="font-semibold text-slate-700 block">Incident Description:</span>
-        <p className="text-slate-700 leading-relaxed italic whitespace-pre-wrap break-words">
-          "{description}"
+      <div className="bg-paper-sunken rounded-lg p-4 text-sm space-y-1 border border-line">
+        <span className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted block">
+          Incident Description
+        </span>
+        <p className="text-ink leading-relaxed whitespace-pre-wrap break-words">
+          &ldquo;{description}&rdquo;
         </p>
       </div>
     </Card>

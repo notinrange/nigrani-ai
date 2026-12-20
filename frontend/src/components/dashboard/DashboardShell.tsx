@@ -13,7 +13,6 @@ import {
 } from '../../services/api';
 import { useAuth } from '../../services/auth';
 import { Card } from '../common/Card';
-import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
 import { Alert } from '../common/Alert';
 import { IncidentAnalysisSection } from '../analysis/IncidentAnalysisSection';
@@ -437,24 +436,23 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-8 animate-fade-in">
+    <div className="max-w-4xl mx-auto px-4 py-10 sm:py-14 space-y-8 animate-fade-in">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <Badge variant="brand" size="sm">Resident Tracking</Badge>
-            <span className="text-xs text-slate-500 font-mono">Private Session</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-line">
+        <div className="min-w-0 space-y-1.5">
+          <p className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+            Resident Tracking · Private Session
+          </p>
+          <h1 className="font-display font-bold text-[2rem] leading-[1.15] tracking-[-0.015em] text-ink">
             My Report Status &amp; Timeline
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+          <p className="text-sm text-ink-2">
             Track your submitted incident and verify complaint progress with truthful status tracking.
           </p>
         </div>
 
         <Button
-          variant="primary"
+          variant="secondary"
           size="md"
           onClick={onNavigateToReport}
           leftIcon={<PlusCircle className="w-4 h-4" aria-hidden="true" />}
@@ -566,15 +564,15 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         </div>
       ) : (
         /* Empty State */
-        <Card className="p-6 sm:p-8 text-center space-y-4 border-dashed border-slate-300 bg-white">
-          <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+        <Card className="p-6 sm:p-10 text-center space-y-4 border-dashed border-line-strong">
+          <div className="w-12 h-12 mx-auto rounded-lg bg-paper-sunken text-ink-2 flex items-center justify-center border border-line">
             <FileText className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
-            <h3 className="text-lg font-semibold text-slate-900">
+            <h3 className="font-display font-bold text-xl text-ink">
               No Active Incident Report on this Device
             </h3>
-            <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+            <p className="text-sm text-ink-muted max-w-[52ch] mx-auto leading-relaxed">
               Nigrani AI does not track reports through citizen accounts or maintain a multi-report list on this device. Each incident report is private and can be retrieved at any time using its unique Report Reference and Access Token.
             </p>
           </div>
@@ -612,10 +610,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       />
 
       {/* CIVIC PRIVACY DISCLOSURE */}
-      <div className="bg-slate-100 rounded-xl p-4 sm:p-5 flex items-start gap-3 text-xs text-slate-600">
-        <HelpCircle className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+      <div className="bg-paper-sunken border border-line rounded-xl p-4 sm:p-5 flex items-start gap-3 text-xs sm:text-sm text-ink-2">
+        <HelpCircle className="w-5 h-5 text-ink-muted shrink-0 mt-0.5" aria-hidden="true" />
         <div className="space-y-1 min-w-0">
-          <h4 className="font-semibold text-slate-800">
+          <h4 className="font-semibold text-ink">
             Why is there no public dashboard of all reports?
           </h4>
           <p className="leading-relaxed">

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Sparkles,
   Eye,
   AlertTriangle,
   CheckCircle2,
@@ -58,7 +57,6 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [isRetryable, setIsRetryable] = useState<boolean>(true);
 
-  // Sync if initialAnalysis changes from parent
   React.useEffect(() => {
     if (initialAnalysis && !analysis) {
       setAnalysis(initialAnalysis);
@@ -67,14 +65,11 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
   }, [initialAnalysis]);
 
   const handleStartAnalysis = async () => {
-    // Prevent duplicate clicks
     if (uiState === 'loading') return;
 
-    // Clear previous error
     setErrorMessage(null);
     setErrorCode(null);
 
-    // 1. Consent check guard: If consent is missing, do not call the API
     if (hasAiConsent === false) {
       setUiState('consent_required');
       setErrorMessage(
@@ -84,7 +79,6 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
       return;
     }
 
-    // 2. Report ID validation
     if (!reportId || !reportId.trim()) {
       setUiState('unavailable');
       setErrorMessage('Report ID is unavailable. Please verify the report reference and try again.');
@@ -92,7 +86,6 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
       return;
     }
 
-    // 3. Access token OR Google sign-in validation: Do not weaken authentication
     if ((!accessToken || !accessToken.trim()) && !getAccessToken()) {
       setUiState('unauthorized');
       setErrorMessage(
@@ -102,7 +95,6 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
       return;
     }
 
-    // Transition to loading state
     setUiState('loading');
 
     try {
@@ -136,7 +128,6 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
           setIsRetryable(true);
         } else {
           setUiState('failed');
-          // 409 in progress or 502/504/503 are retryable
           setIsRetryable(true);
         }
       } else {
@@ -149,44 +140,35 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
   };
 
   return (
-    <Card className={`p-5 sm:p-6 border-slate-200/90 bg-white space-y-5 ${className}`}>
-      {/* SECTION HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+    <Card className={`p-5 sm:p-6 space-y-5 ${className}`}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-line">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="p-1 rounded bg-brand-50 text-brand-700 inline-flex">
-              <Sparkles className="w-4 h-4" />
-            </span>
-            <Badge variant="brand" size="sm">
-              Advisory AI
-            </Badge>
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+            <Badge variant="accent" size="sm">Advisory AI</Badge>
             {uiState === 'success' && (
-              <Badge variant="neutral" size="sm">
-                AI-Generated
-              </Badge>
+              <Badge variant="neutral" size="sm">AI-Generated</Badge>
             )}
           </div>
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+          <h2 className="font-display font-bold text-xl sm:text-2xl text-ink tracking-tight">
             Environmental Incident Analysis
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+          <p className="text-xs sm:text-sm text-ink-2 mt-1 max-w-[60ch]">
             Analyse your submitted photograph and incident description using AI to identify potential environmental issues and visible evidence.
             {reference && (
-              <span className="block font-mono text-[11px] text-slate-400 mt-0.5">
+              <span className="block font-mono text-xs text-ink-muted mt-0.5 tabular-nums">
                 Ref: {reference}
               </span>
             )}
           </p>
         </div>
 
-        {/* Primary CTA (Visible when not yet analyzed or retryable) */}
         {uiState === 'idle' && (
           <Button
             type="button"
             variant="primary"
             size="md"
             onClick={handleStartAnalysis}
-            leftIcon={<Sparkles className="w-4 h-4" />}
+            leftIcon={<Eye className="w-4 h-4" aria-hidden="true" />}
             className="shrink-0 self-start sm:self-auto"
           >
             Analyse Incident with AI
@@ -194,22 +176,21 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
         )}
       </div>
 
-      {/* STATE 1: LOADING / ANALYSING */}
       {uiState === 'loading' && (
         <div
           role="status"
           aria-live="polite"
           aria-busy="true"
-          className="py-8 px-4 text-center space-y-4 rounded-xl border border-brand-100 bg-brand-50/30"
+          className="animate-panel-enter py-8 px-4 text-center space-y-4 rounded-xl border border-line bg-paper-sunken"
         >
-          <div className="w-12 h-12 mx-auto rounded-full bg-brand-100 text-brand-700 flex items-center justify-center">
-            <RefreshCw className="w-6 h-6 animate-spin motion-reduce:animate-none text-brand-700" aria-hidden="true" />
+          <div className="w-12 h-12 mx-auto rounded-full bg-accent-soft text-ink flex items-center justify-center border border-accent/45">
+            <RefreshCw className="w-5 h-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-ink">
               Analyzing Incident Evidence with AI...
             </h3>
-            <p className="text-xs text-slate-600 max-w-md mx-auto">
+            <p className="text-xs sm:text-sm text-ink-muted max-w-md mx-auto">
               Reviewing the photo and your description. This can take up to 30 seconds.
             </p>
           </div>
@@ -219,57 +200,53 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
             size="sm"
             disabled={true}
             isLoading={true}
-            className="text-xs"
           >
             Analyzing Incident with AI...
           </Button>
         </div>
       )}
 
-      {/* STATE 2: CONSENT REQUIRED */}
       {uiState === 'consent_required' && (
         <Alert
           type="warning"
           title="AI Processing Consent Required"
-          className="text-xs"
+          className="text-xs sm:text-sm"
         >
           <div className="space-y-2">
             <p>
               {errorMessage ||
                 'AI processing consent is required for this report. Nigrani AI never sends incident photos to AI models without explicit resident consent.'}
             </p>
-            <p className="text-[11px] text-amber-700">
+            <p className="text-xs text-ink-muted">
               When filing reports, enable the AI Advisory Processing Consent checkbox to allow automated visual analysis.
             </p>
           </div>
         </Alert>
       )}
 
-      {/* STATE 3: UNAUTHORIZED / TOKEN EXPIRED */}
       {uiState === 'unauthorized' && (
         <Alert
           type="error"
           title="Unauthorized: Report Access Token Required"
-          className="text-xs"
+          className="text-xs sm:text-sm"
         >
           <div className="space-y-2">
             <p>
               {errorMessage ||
                 'Report access unauthorized or token expired. Please provide a valid report access token to view or run analysis.'}
             </p>
-            <p className="text-[11px] text-rose-700">
+            <p className="text-xs text-danger">
               Access tokens are required to verify report ownership and protect citizen evidence privacy. Access tokens expire after a limited period (30 days by default).
             </p>
           </div>
         </Alert>
       )}
 
-      {/* STATE 4: REPORT OR EVIDENCE UNAVAILABLE */}
       {uiState === 'unavailable' && (
         <Alert
           type="error"
           title="Report or Evidence Temporarily Unavailable"
-          className="text-xs"
+          className="text-xs sm:text-sm"
         >
           <div className="space-y-3">
             <p>
@@ -282,8 +259,7 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
                 variant="secondary"
                 size="sm"
                 onClick={handleStartAnalysis}
-                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                className="text-xs"
+                leftIcon={<RefreshCw className="w-4 h-4" aria-hidden="true" />}
               >
                 Retry Analysis
               </Button>
@@ -292,12 +268,11 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
         </Alert>
       )}
 
-      {/* STATE 5: ANALYSIS FAILED (RETRYABLE) */}
       {uiState === 'failed' && (
         <Alert
           type="error"
           title={errorCode === 'AI_ANALYSIS_IN_PROGRESS' ? 'Analysis In Progress' : 'Analysis Request Failed'}
-          className="text-xs"
+          className="text-xs sm:text-sm"
         >
           <div className="space-y-3">
             <p>
@@ -305,18 +280,17 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
                 'The incident analysis could not be completed at this time.'}
             </p>
             {isRetryable && (
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
                   onClick={handleStartAnalysis}
-                  leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                  className="text-xs"
+                  leftIcon={<RefreshCw className="w-4 h-4" aria-hidden="true" />}
                 >
                   Retry Analysis
                 </Button>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-xs text-ink-muted">
                   {errorCode === 'AI_ANALYSIS_IN_PROGRESS'
                     ? 'Wait a moment if an analysis was recently triggered.'
                     : 'Backend provider failure is retryable.'}
@@ -327,101 +301,87 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
         </Alert>
       )}
 
-      {/* STATE 6: SUCCESS / ASSESSMENT CARD */}
       {uiState === 'success' && analysis && (
-        <div className="space-y-5 animate-fade-in">
-          {/* MANDATORY HUMAN REVIEW & ADVISORY BANNER */}
+        <div className="space-y-5 animate-panel-enter">
           {analysis.result.requires_human_review && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 sm:p-4 text-xs text-amber-900 space-y-1.5 shadow-2xs">
-              <div className="flex items-center gap-2 font-semibold text-amber-950">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="rounded-xl border border-warning/40 bg-warning-soft p-4 text-xs sm:text-sm text-ink space-y-1.5">
+              <div className="flex items-center gap-2 font-semibold text-ink">
+                <AlertTriangle className="w-4 h-4 text-warning shrink-0" aria-hidden="true" />
                 <span>AI Findings Are Advisory &amp; Preliminary</span>
               </div>
-              <p className="leading-relaxed text-amber-900">
+              <p className="leading-relaxed text-ink">
                 AI findings are preliminary and must be reviewed before being used in an official complaint.
               </p>
-              <p className="text-[11px] text-amber-800 leading-normal">
+              <p className="text-xs text-ink-2 leading-normal">
                 Nigrani AI is an independent reporting tool. AI models describe visible image characteristics and uncertainties only; they cannot legally prove pollutant types, source identity, environmental violations, or health impacts.
               </p>
             </div>
           )}
 
-          {/* ASSESSMENT DETAILS GRID */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            {/* 1. Incident Category */}
-            <div className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-4 space-y-1.5">
-              <span className="text-[11px] font-mono font-semibold text-slate-500 uppercase tracking-wider block">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div className="rounded-xl border border-line bg-paper-sunken p-4 space-y-2">
+              <span className="text-xs font-medium text-ink-muted uppercase tracking-[0.06em] block">
                 Incident Category
               </span>
-              <div className="flex items-center gap-2">
-                <Badge variant="brand" size="md" className="font-semibold text-xs">
-                  {formatIncidentCategory(analysis.result.incident_category)}
-                </Badge>
-              </div>
-              <p className="text-[11px] text-slate-500 pt-1">
+              <Badge variant="accent" size="md">
+                {formatIncidentCategory(analysis.result.incident_category)}
+              </Badge>
+              <p className="text-xs text-ink-muted">
                 Classified based on visible patterns in evidence photo and description.
               </p>
             </div>
 
-            {/* 2. Confidence Level */}
-            <div className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-4 space-y-1.5">
-              <span className="text-[11px] font-mono font-semibold text-slate-500 uppercase tracking-wider block">
+            <div className="rounded-xl border border-line bg-paper-sunken p-4 space-y-2">
+              <span className="text-xs font-medium text-ink-muted uppercase tracking-[0.06em] block">
                 Confidence Level
               </span>
-              <div className="flex items-center gap-2">
-                <Badge
-                  variant={getConfidenceBadgeVariant(analysis.result.confidence_level)}
-                  size="md"
-                  className="font-semibold text-xs uppercase tracking-wide"
-                >
-                  {formatConfidenceLevel(analysis.result.confidence_level)}
-                </Badge>
-              </div>
-              <p className="text-[11px] text-slate-500 pt-1">
+              <Badge
+                variant={getConfidenceBadgeVariant(analysis.result.confidence_level)}
+                size="md"
+              >
+                {formatConfidenceLevel(analysis.result.confidence_level)}
+              </Badge>
+              <p className="text-xs text-ink-muted">
                 Visual analysis reflects probabilistic assessment under real-world conditions.
               </p>
             </div>
           </div>
 
-          {/* 3. Factual Summary */}
-          <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-1.5">
-            <span className="text-[11px] font-mono font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-              <FileCheck2 className="w-3.5 h-3.5 text-brand-600" />
+          <div className="rounded-xl border border-line bg-surface p-4 space-y-2">
+            <span className="text-xs font-medium text-ink-muted uppercase tracking-[0.06em] flex items-center gap-1.5">
+              <FileCheck2 className="w-4 h-4 text-ink-2" aria-hidden="true" />
               <span>Factual Summary</span>
             </span>
-            <p className="text-xs text-slate-800 leading-relaxed font-normal bg-slate-50/70 p-3 rounded-lg border border-slate-200/60">
+            <p className="text-sm text-ink leading-relaxed bg-paper-sunken p-3.5 rounded-lg border border-line">
               {analysis.result.factual_summary}
             </p>
           </div>
 
-          {/* 4. Visual Observations & 5. Visible Evidence */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            {/* Visual Observations */}
-            <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2">
-              <span className="text-[11px] font-mono font-semibold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
-                <Eye className="w-3.5 h-3.5 text-slate-600" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div className="rounded-xl border border-line bg-surface p-4 space-y-2.5">
+              <span className="text-xs font-medium text-ink-muted uppercase tracking-[0.06em] flex items-center gap-1.5">
+                <Eye className="w-4 h-4 text-ink-2" aria-hidden="true" />
                 <span>Visual Observations</span>
               </span>
-              <ul className="space-y-1.5 pl-1">
+              <ul className="space-y-1.5">
                 {analysis.result.visual_observations.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-slate-700">
-                    <span className="text-brand-600 font-bold shrink-0 mt-0.5">•</span>
+                  <li key={idx} className="flex items-start gap-2 text-ink-2 text-xs sm:text-sm">
+                    <span className="text-accent-strong font-bold shrink-0 mt-0.5" aria-hidden="true">•</span>
                     <span className="leading-relaxed">{item}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            {/* Visible Evidence */}
-            <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2">
-              <span className="text-[11px] font-mono font-semibold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-emerald-600" />
+            <div className="rounded-xl border border-line bg-surface p-4 space-y-2.5">
+              <span className="text-xs font-medium text-ink-muted uppercase tracking-[0.06em] flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-success" aria-hidden="true" />
                 <span>Visible Evidence</span>
               </span>
-              <ul className="space-y-1.5 pl-1">
+              <ul className="space-y-1.5">
                 {analysis.result.visible_evidence.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-slate-700">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <li key={idx} className="flex items-start gap-2 text-ink-2 text-xs sm:text-sm">
+                    <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
                     <span className="leading-relaxed">{item}</span>
                   </li>
                 ))}
@@ -429,31 +389,29 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
             </div>
           </div>
 
-          {/* 6. Uncertainties & Limitations */}
-          <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 space-y-2 text-xs">
-            <span className="text-[11px] font-mono font-semibold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
-              <HelpCircle className="w-3.5 h-3.5 text-amber-700" />
+          <div className="rounded-xl border border-warning/35 bg-warning-soft p-4 space-y-2 text-sm">
+            <span className="text-xs font-medium text-warning uppercase tracking-[0.06em] flex items-center gap-1.5">
+              <HelpCircle className="w-4 h-4 text-warning" aria-hidden="true" />
               <span>Uncertainties &amp; Visual Limitations</span>
             </span>
-            <ul className="space-y-1.5 pl-1">
+            <ul className="space-y-1.5">
               {analysis.result.uncertainties.map((item, idx) => (
-                <li key={idx} className="flex items-start gap-2 text-amber-900">
-                  <span className="text-amber-600 font-bold shrink-0 mt-0.5">⚠</span>
+                <li key={idx} className="flex items-start gap-2 text-ink text-xs sm:text-sm">
+                  <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
                   <span className="leading-relaxed">{item}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* 7. Human Review Requirement */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-brand-700 shrink-0" />
+          <div className="rounded-xl border border-line bg-paper-sunken p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 text-ink-2 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <span className="font-semibold text-slate-800 block">
+                <span className="font-semibold text-ink block">
                   Human Review Requirement: Mandatory
                 </span>
-                <span className="text-slate-500 text-[11px]">
+                <span className="text-ink-muted text-xs">
                   All AI findings must be reviewed and confirmed before complaint drafting.
                 </span>
               </div>
@@ -463,8 +421,7 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
             </Badge>
           </div>
 
-          {/* PROVENANCE METADATA FOOTER */}
-          <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-500 font-mono">
+          <div className="pt-3 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-ink-muted font-mono tabular-nums">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 break-words">
               <span>Model: {analysis.model_name}</span>
               <span aria-hidden="true">·</span>
@@ -475,7 +432,7 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
               <span>Schema: {analysis.schema_version}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Clock className="w-3 h-3 text-slate-400" aria-hidden="true" />
+              <Clock className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
               <span>
                 {new Date(analysis.created_at).toLocaleTimeString([], {
                   hour: '2-digit',
@@ -485,10 +442,10 @@ export const IncidentAnalysisSection: React.FC<IncidentAnalysisSectionProps> = (
               <button
                 type="button"
                 onClick={handleStartAnalysis}
-                className="sm:ml-2 inline-flex items-center gap-1 text-brand-700 hover:text-brand-800 underline cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                className="btn-press min-h-[36px] sm:ml-2 inline-flex items-center gap-1 text-ink-2 hover-underline-link underline cursor-pointer rounded"
                 title="Reload the saved analysis result"
               >
-                <RefreshCw className="w-2.5 h-2.5" aria-hidden="true" />
+                <RefreshCw className="w-3 h-3" aria-hidden="true" />
                 <span>Reload saved result</span>
               </button>
             </div>

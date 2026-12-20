@@ -62,13 +62,13 @@ export const MyReportsList: React.FC<MyReportsListProps> = ({
   }, [refreshTrigger]);
 
   return (
-    <Card className={`p-4 sm:p-6 bg-white border-brand-200/80 space-y-4 ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-        <div className="flex items-center gap-2 text-slate-900 font-semibold text-sm">
-          <FolderOpen className="w-4 h-4 text-brand-600 shrink-0" aria-hidden="true" />
-          <h3>My reports</h3>
+    <Card className={`p-5 sm:p-6 space-y-4 ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
+        <div className="flex items-center gap-2 text-ink">
+          <FolderOpen className="w-4 h-4 text-ink-2 shrink-0" aria-hidden="true" />
+          <h3 className="font-display font-bold text-lg">My reports</h3>
         </div>
-        <span className="text-[11px] text-slate-500 font-mono">
+        <span className="text-xs text-ink-muted uppercase tracking-[0.06em]">
           Saved to your account
         </span>
       </div>
@@ -77,10 +77,10 @@ export const MyReportsList: React.FC<MyReportsListProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2 text-xs text-slate-600 py-2"
+          className="flex items-center gap-2 text-xs text-ink-muted py-2"
         >
           <RefreshCw
-            className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none shrink-0"
+            className="w-4 h-4 animate-spin motion-reduce:animate-none shrink-0"
             aria-hidden="true"
           />
           <span>Loading your reports...</span>
@@ -105,11 +105,11 @@ export const MyReportsList: React.FC<MyReportsListProps> = ({
       )}
 
       {!isLoading && !loadError && reports.length === 0 && (
-        <p className="text-xs text-slate-500">No reports yet.</p>
+        <p className="text-sm text-ink-muted">No reports yet.</p>
       )}
 
       {!isLoading && reports.length > 0 && (
-        <ul className="space-y-2.5">
+        <ul className="divide-y divide-line border-t border-b border-line">
           {reports.map((report) => {
             const locationParts = [
               report.locality,
@@ -121,23 +121,23 @@ export const MyReportsList: React.FC<MyReportsListProps> = ({
             return (
               <li
                 key={report.report_id}
-                className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-bold text-brand-800 break-all">
+                    <span className="font-mono font-semibold text-ink break-all tabular-nums">
                       {report.reference}
                     </span>
                     <Badge variant="neutral" size="sm">
                       {report.status}
                     </Badge>
                   </div>
-                  <p className="text-slate-700 flex items-start gap-1.5 min-w-0 break-words">
-                    <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="text-ink-2 flex items-start gap-1.5 min-w-0 break-words text-xs sm:text-sm">
+                    <MapPin className="w-4 h-4 text-ink-muted shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{locationParts.join(', ')}</span>
                   </p>
-                  <p className="text-[11px] text-slate-500 font-mono flex items-center gap-1.5">
-                    <Calendar className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <p className="text-xs text-ink-muted font-mono tabular-nums flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>
                       {new Date(report.submitted_at).toLocaleDateString()}
                     </span>
@@ -146,13 +146,13 @@ export const MyReportsList: React.FC<MyReportsListProps> = ({
 
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={Boolean(openingReportId)}
                   isLoading={isOpeningThis}
                   onClick={() => onSelectReport(report.report_id)}
-                  rightIcon={<ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />}
-                  className="text-xs self-start sm:self-auto shrink-0"
+                  rightIcon={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
+                  className="self-start sm:self-auto shrink-0"
                 >
                   {isOpeningThis ? 'Opening...' : 'Open report'}
                 </Button>

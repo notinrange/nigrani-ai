@@ -22,11 +22,11 @@ export const EvidencePhoto: React.FC<EvidencePhotoProps> = ({
   onRefreshImage,
 }) => {
   return (
-    <div className="flex items-start gap-2 min-w-0">
-      <ImageIcon className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" aria-hidden="true" />
+    <div className="flex items-start gap-2.5 min-w-0">
+      <ImageIcon className="w-4 h-4 text-ink-2 shrink-0 mt-1" aria-hidden="true" />
       <div className="space-y-1.5 min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-slate-800 block">
+          <span className="font-semibold text-ink block text-sm">
             Evidence Photograph
           </span>
           {isExpiredOrFailed && (
@@ -38,9 +38,9 @@ export const EvidencePhoto: React.FC<EvidencePhotoProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="rounded-lg border border-amber-200 bg-amber-50/80 p-3 max-w-xs space-y-2 text-xs"
+            className="rounded-lg border border-warning/35 bg-warning-soft p-3 max-w-xs space-y-2.5 text-xs"
           >
-            <p className="text-amber-800 text-[11px] leading-snug">
+            <p className="text-ink leading-snug">
               The signed photograph link has expired (temporary private links expire after 15 minutes for citizen privacy).
             </p>
             <Button
@@ -55,16 +55,16 @@ export const EvidencePhoto: React.FC<EvidencePhotoProps> = ({
             </Button>
           </div>
         ) : (
-          <div className="relative group">
+          <div className="relative">
             <img
               src={photoUrl}
               alt="Incident evidence photo"
               onError={onImageError}
-              className="w-32 h-20 max-w-full object-cover rounded-lg border border-slate-200 shadow-2xs"
+              className="evidence-frame w-36 h-24 max-w-full object-cover bg-paper-sunken"
             />
             {evidence && (
-              <div className="text-[10px] text-slate-500 mt-1 space-y-0.5">
-                <span className="block font-mono break-words">
+              <div className="text-xs text-ink-muted mt-1.5 space-y-0.5">
+                <span className="block font-mono break-words tabular-nums">
                   {evidence.mime_type.toUpperCase()} ·{' '}
                   {(evidence.size_bytes / 1024).toFixed(1)} KB
                 </span>
@@ -72,10 +72,10 @@ export const EvidencePhoto: React.FC<EvidencePhotoProps> = ({
                   href={photoUrl}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="inline-flex items-center gap-1 text-brand-700 hover:text-brand-800 underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-1 text-ink-2 hover-underline-link underline rounded"
                 >
                   <span>View full size</span>
-                  <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
               </div>
             )}
